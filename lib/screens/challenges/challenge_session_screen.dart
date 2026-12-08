@@ -1,0 +1,982 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../../models/challenge_models.dart';
+import '../../services/challenge_engine.dart';
+import '../../theme/app_colors.dart';
+import 'challenge_result_view.dart';
+
+class ChallengeSessionScreen extends StatefulWidget {
+  final ChallengeConfig config;
+  final List<ChallengeQuestion> questionBank;
+
+  const ChallengeSessionScreen({
+    super.key,
+    required this.config,
+    required this.questionBank,
+  });
+
+  @override
+  State<ChallengeSessionScreen> createState() => _ChallengeSessionScreenState();
+}
+
+class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
+  late AdaptiveTracker _adaptiveTracker;
+  final Stopwatch _sessionStopwatch = Stopwatch();
+
+  List<ChallengeQuestion> _questions = [];
+  final Set<String> _usedIds = {};
+  final List<ChallengeQuestionOutcome> _outcomes = [];
+
+  int _totalPlannedQuestions = 0;
+  int _currentIndex = 0;
+  int _score = 0;
+  int? _selectedIndex;
+  bool _answered = false;
+  bool _timedOut = false;
+  bool _showHint = false;
+  bool _usedHintThisQuestion = false;
+  bool _completed = false;
+  ChallengeResult? _result;
+
+  String? _bannerMessage;
+  bool _bannerIsPositive = true;
+
+  late bool _timerEnabled;
+  late int _secondsRemaining;
+  Timer? _countdownTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timerEnabled = widget.config.timerEnabled;
+    _secondsRemaining = widget.config.secondsPerQuestion;
+    _adaptiveTracker = AdaptiveTracker();
+    _initSession();
+  }
+
+  @override
+  void dispose() {
+    _cancelCountdownTimer();
+    _sessionStopwatch.stop();
+    super.dispose();
+  }
+
+  bool _matchesConfigFilter(ChallengeQuestion question) {
+    if (question.form != widget.config.form) return false;
+    if (widget.config.mode == ChallengeMode.topicChallenge &&
+        widget.config.topic != null &&
+        question.topic != widget.config.topic) {
+      return false;
+    }
+    return true;
+  }
+
+  void _initSession() {
+    _cancelCountdownTimer();
+    _adaptiveTracker.reset();
+    _usedIds.clear();
+    _outcomes.clear();
+    _currentIndex = 0;
+    _score = 0;
+    _selectedIndex = null;
+    _answered = false;
+    _timedOut = false;
+    _showHint = false;
+    _usedHintThisQuestion = false;
+    _completed = false;
+    _result = null;
+    _bannerMessage = null;
+    _bannerIsPositive = true;
+    _secondsRemaining = widget.config.secondsPerQuestion;
+
+    if (widget.config.mode == ChallengeMode.quickPractice) {
+      final availableUniqueIds = widget.questionBank
+          .where(_matchesConfigFilter)
+          .map((q) => q.id)
+          .toSet();
+      _totalPlannedQuestions = min(
+        widget.config.questionCount,
+        availableUniqueIds.length,
+      );
+
+      if (_totalPlannedQuestions > 0) {
+        final first = ChallengeEngine.pickNextAdaptiveQuestion(
+          form: widget.config.form,
+          targetDifficulty: _adaptiveTracker.level,
+          usedIds: _usedIds,
+          bank: widget.questionBank,
+          topic: widget.config.topic,
+        );
+        if (first != null) {
+          _questions = [first];
+          _usedIds.add(first.id);
+        } else {
+          final fallback = ChallengeEngine.buildSessionQuestions(
+            config: widget.config,
+            bank: widget.questionBank,
+          );
+          _questions = fallback.isEmpty ? [] : [fallback.first];
+          _totalPlannedQuestions = min(
+            widget.config.questionCount,
+            fallback.length,
+          );
+          if (_questions.isNotEmpty) {
+            _usedIds.add(_questions.first.id);
+          }
+        }
+      } else {
+        _questions = [];
+      }
+    } else {
+      _questions = ChallengeEngine.buildSessionQuestions(
+        config: widget.config,
+        bank: widget.questionBank,
+      );
+      _totalPlannedQuestions = _questions.length;
+    }
+
+    _sessionStopwatch
+      ..reset()
+      ..start();
+
+    _startCountdownIfNeeded();
+  }
+
+  void _cancelCountdownTimer() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+  }
+
+  void _startCountdownIfNeeded() {
+    _cancelCountdownTimer();
+    if (!_timerEnabled || _answered || _completed || _questions.isEmpty) {
+      return;
+    }
+    _secondsRemaining = widget.config.secondsPerQuestion;
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _answered || _completed || !_timerEnabled) {
+        _cancelCountdownTimer();
+        return;
+      }
+      if (_secondsRemaining <= 1) {
+        _cancelCountdownTimer();
+        _handleTimeout();
+      } else {
+        setState(() {
+          _secondsRemaining--;
+        });
+      }
+    });
+  }
+
+  void _toggleTimer() {
+    setState(() {
+      _timerEnabled = !_timerEnabled;
+      if (_timerEnabled) {
+        _secondsRemaining = widget.config.secondsPerQuestion;
+      }
+    });
+    if (_timerEnabled) {
+      _startCountdownIfNeeded();
+    } else {
+      _cancelCountdownTimer();
+    }
+  }
+
+  void _handleTimeout() {
+    if (_answered || _completed || _questions.isEmpty) return;
+    _cancelCountdownTimer();
+
+    final question = _currentQuestion;
+    final update = _adaptiveTracker.recordAnswer(
+      isCorrect: false,
+      usedHint: _usedHintThisQuestion,
+    );
+
+    _outcomes.add(
+      ChallengeQuestionOutcome(
+        question: question,
+        selectedIndex: null,
+        isCorrect: false,
+        usedHint: _usedHintThisQuestion,
+        timedOut: true,
+      ),
+    );
+
+    setState(() {
+      _secondsRemaining = 0;
+      _selectedIndex = null;
+      _answered = true;
+      _timedOut = true;
+      _bannerMessage = update.feedback;
+      _bannerIsPositive = !update.leveledDown;
+    });
+  }
+
+  void _selectAnswer(int index) {
+    if (_answered || _completed || _questions.isEmpty) return;
+    _cancelCountdownTimer();
+
+    final question = _currentQuestion;
+    final isCorrect = index == question.correctIndex;
+    final update = _adaptiveTracker.recordAnswer(
+      isCorrect: isCorrect,
+      usedHint: _usedHintThisQuestion,
+    );
+
+    _outcomes.add(
+      ChallengeQuestionOutcome(
+        question: question,
+        selectedIndex: index,
+        isCorrect: isCorrect,
+        usedHint: _usedHintThisQuestion,
+        timedOut: false,
+      ),
+    );
+
+    setState(() {
+      _selectedIndex = index;
+      _answered = true;
+      _timedOut = false;
+      if (isCorrect) {
+        _score++;
+      }
+      _bannerMessage = update.feedback;
+      _bannerIsPositive = !update.leveledDown;
+    });
+  }
+
+  void _toggleHint() {
+    if (_answered) return;
+    setState(() {
+      _showHint = !_showHint;
+      if (_showHint) {
+        _usedHintThisQuestion = true;
+      }
+    });
+  }
+
+  void _nextQuestion() {
+    if (_completed) return;
+
+    final prevQuestion = _currentQuestion;
+
+    if (widget.config.mode == ChallengeMode.quickPractice) {
+      if (_currentIndex + 1 < _totalPlannedQuestions) {
+        final next = ChallengeEngine.pickNextAdaptiveQuestion(
+          form: widget.config.form,
+          targetDifficulty: _adaptiveTracker.level,
+          usedIds: _usedIds,
+          bank: widget.questionBank,
+          topic: widget.config.topic,
+        );
+        if (next != null) {
+          _usedIds.add(next.id);
+          setState(() {
+            _questions.add(next);
+            _currentIndex++;
+            _selectedIndex = null;
+            _answered = false;
+            _timedOut = false;
+            _showHint = false;
+            _usedHintThisQuestion = false;
+            _bannerMessage = null;
+            _bannerIsPositive = true;
+          });
+          _startCountdownIfNeeded();
+          return;
+        }
+      }
+      _completeSession();
+      return;
+    }
+
+    if (_currentIndex + 1 < _questions.length) {
+      final nextQuestion = _questions[_currentIndex + 1];
+      String? tierBanner;
+      if (widget.config.mode == ChallengeMode.topicChallenge &&
+          nextQuestion.difficulty > prevQuestion.difficulty) {
+        tierBanner =
+            'Difficulty scaled up to ${difficultyLabel(nextQuestion.difficulty)}!';
+      }
+
+      setState(() {
+        _currentIndex++;
+        _selectedIndex = null;
+        _answered = false;
+        _timedOut = false;
+        _showHint = false;
+        _usedHintThisQuestion = false;
+        _bannerMessage = tierBanner;
+        _bannerIsPositive = true;
+      });
+      _startCountdownIfNeeded();
+    } else {
+      _completeSession();
+    }
+  }
+
+  void _completeSession() {
+    _cancelCountdownTimer();
+    _sessionStopwatch.stop();
+
+    final result = ChallengeResult(
+      config: widget.config,
+      score: _score,
+      totalQuestions: _outcomes.length,
+      bestStreak: _adaptiveTracker.bestStreak,
+      finalAdaptiveLevel: _adaptiveTracker.level,
+      elapsed: _sessionStopwatch.elapsed,
+      outcomes: List<ChallengeQuestionOutcome>.unmodifiable(_outcomes),
+    );
+
+    setState(() {
+      _completed = true;
+      _result = result;
+    });
+  }
+
+  void _restartSession() {
+    setState(_initSession);
+  }
+
+  Future<void> _handleBackPressed() async {
+    if (_completed) {
+      Navigator.pop(context, _result);
+      return;
+    }
+    if (_questions.isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
+
+    final shouldLeave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Leave challenge?',
+            style: TextStyle(
+              color: AppColors.dark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          content: const Text(
+            "Your progress in this session won't be counted.",
+            style: TextStyle(color: AppColors.dark, height: 1.4),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.error,
+                foregroundColor: AppColors.white,
+                minimumSize: const Size(96, 42),
+              ),
+              child: const Text('Leave'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldLeave == true && mounted) {
+      _cancelCountdownTimer();
+      Navigator.pop(context);
+    }
+  }
+
+  ChallengeQuestion get _currentQuestion => _questions[_currentIndex];
+
+  bool get _isLastQuestion {
+    if (widget.config.mode == ChallengeMode.quickPractice) {
+      return _currentIndex + 1 >= _totalPlannedQuestions;
+    }
+    return _currentIndex + 1 >= _questions.length;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBackPressed();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Back',
+            onPressed: _handleBackPressed,
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  widget.config.mode.title,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  widget.config.form.label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            if (!_completed && _questions.isNotEmpty)
+              IconButton(
+                tooltip: _timerEnabled ? 'Turn timer off' : 'Turn timer on',
+                onPressed: _toggleTimer,
+                icon: Icon(
+                  _timerEnabled
+                      ? Icons.timer_rounded
+                      : Icons.timer_outlined,
+                ),
+              ),
+          ],
+        ),
+        body: _buildBody(),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_completed && _result != null) {
+      return ChallengeResultView(
+        result: _result!,
+        onTryAgain: _restartSession,
+        onBackToChallenges: () => Navigator.pop(context, _result),
+      );
+    }
+
+    if (_questions.isEmpty) {
+      return SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.quiz_outlined,
+                    size: 52,
+                    color: AppColors.secondary,
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'No questions available',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.dark,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'There are currently no questions matching ${widget.config.form.label}'
+                    '${widget.config.topic != null ? ' • ${widget.config.topic!.title}' : ''}.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.black54, height: 1.4),
+                  ),
+                  const SizedBox(height: 20),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.white,
+                    ),
+                    child: const Text('Back to Challenges'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return _buildGameplayBody();
+  }
+
+  Widget _buildGameplayBody() {
+    final question = _currentQuestion;
+    final totalCount = _totalPlannedQuestions > 0
+        ? _totalPlannedQuestions
+        : _questions.length;
+    final progress = (_currentIndex + 1) / totalCount;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeaderStats(question, totalCount, progress),
+            if (_bannerMessage != null) ...[
+              const SizedBox(height: 12),
+              _buildFeedbackBanner(_bannerMessage!, _bannerIsPositive),
+            ],
+            const SizedBox(height: 16),
+            _buildQuestionCard(question),
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _answered ? null : _toggleHint,
+                icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
+                label: Text(_showHint ? 'Hide hint' : 'Show hint'),
+              ),
+            ),
+            if (_showHint && !_answered) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.peach.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.peach.withValues(alpha: 0.75)),
+                ),
+                child: Text(
+                  question.hint,
+                  style: const TextStyle(
+                    color: AppColors.dark,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            ...List.generate(question.options.length, (index) {
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == question.options.length - 1 ? 0 : 10,
+                ),
+                child: _buildOptionCard(question, index),
+              );
+            }),
+            if (_answered) ...[
+              const SizedBox(height: 16),
+              _buildAnswerOutcomeCard(question),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                onPressed: _nextQuestion,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.white,
+                ),
+                child: Text(_isLastQuestion ? 'View Results' : 'Next Question'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeaderStats(
+    ChallengeQuestion question,
+    int totalCount,
+    double progress,
+  ) {
+    final streak = _adaptiveTracker.currentStreak;
+    final difficultyColor = _difficultyColor(question.difficulty);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            Text(
+              'Question ${_currentIndex + 1} of $totalCount',
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: AppColors.dark,
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _StatPill(
+                  label: 'Score: $_score',
+                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                  textColor: AppColors.primary,
+                ),
+                _StatPill(
+                  icon: streak > 0
+                      ? Icons.local_fire_department_rounded
+                      : Icons.bolt_rounded,
+                  iconColor:
+                      streak > 0 ? const Color(0xFFCB814C) : AppColors.secondary,
+                  label: 'Streak: $streak',
+                  backgroundColor: streak > 0
+                      ? AppColors.peach.withValues(alpha: 0.45)
+                      : AppColors.secondary.withValues(alpha: 0.12),
+                  textColor: AppColors.dark,
+                ),
+                if (_timerEnabled) _buildCountdownPill(),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _StatPill(
+              label: question.topic.title,
+              backgroundColor: AppColors.white,
+              textColor: AppColors.dark,
+              borderColor: AppColors.secondary.withValues(alpha: 0.24),
+            ),
+            _StatPill(
+              label:
+                  '${difficultyLabel(question.difficulty)} • L${question.difficulty.clamp(1, 3)}',
+              backgroundColor: difficultyColor.withValues(alpha: 0.14),
+              textColor: difficultyColor,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: LinearProgressIndicator(
+            value: progress.clamp(0.0, 1.0),
+            minHeight: 9,
+            backgroundColor: AppColors.secondary.withValues(alpha: 0.22),
+            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCountdownPill() {
+    final Color color;
+    if (_secondsRemaining <= 5) {
+      color = AppColors.error;
+    } else if (_secondsRemaining <= 10) {
+      color = AppColors.warning;
+    } else {
+      color = AppColors.primary;
+    }
+
+    return _StatPill(
+      icon: Icons.timer_outlined,
+      iconColor: color,
+      label: _formatCountdown(_secondsRemaining),
+      backgroundColor: color.withValues(alpha: 0.13),
+      textColor: color,
+    );
+  }
+
+  Widget _buildFeedbackBanner(String message, bool isPositive) {
+    final color = isPositive ? AppColors.secondary : AppColors.warning;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isPositive ? Icons.trending_up_rounded : Icons.tune_rounded,
+            color: color,
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: AppColors.dark,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuestionCard(ChallengeQuestion question) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Solve this challenge',
+            style: TextStyle(
+              color: AppColors.primary,
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            question.prompt,
+            style: const TextStyle(
+              color: AppColors.dark,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              height: 1.38,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionCard(ChallengeQuestion question, int index) {
+    final isCorrect = index == question.correctIndex;
+    final isSelected = index == _selectedIndex;
+
+    Color fillColor = AppColors.white;
+    Color borderColor = AppColors.secondary.withValues(alpha: 0.28);
+    Color badgeColor = AppColors.secondary.withValues(alpha: 0.18);
+
+    if (_answered) {
+      if (isCorrect) {
+        fillColor = AppColors.success.withValues(alpha: 0.12);
+        borderColor = AppColors.success;
+        badgeColor = AppColors.success.withValues(alpha: 0.22);
+      } else if (isSelected) {
+        fillColor = AppColors.error.withValues(alpha: 0.12);
+        borderColor = AppColors.error;
+        badgeColor = AppColors.error.withValues(alpha: 0.22);
+      }
+    }
+
+    return InkWell(
+      onTap: _answered ? null : () => _selectAnswer(index),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: fillColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: borderColor, width: 1.5),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: badgeColor,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                String.fromCharCode(65 + index),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.dark,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                question.options[index],
+                style: const TextStyle(
+                  color: AppColors.dark,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (_answered && isCorrect)
+              const Icon(Icons.check_circle_rounded, color: AppColors.success),
+            if (_answered && isSelected && !isCorrect)
+              const Icon(Icons.cancel_rounded, color: AppColors.error),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnswerOutcomeCard(ChallengeQuestion question) {
+    final isCorrect = !_timedOut && _selectedIndex == question.correctIndex;
+    final Color tintColor;
+    final String title;
+
+    if (_timedOut) {
+      tintColor = AppColors.error;
+      title = "Time's up!";
+    } else if (isCorrect) {
+      tintColor = AppColors.success;
+      title = 'Correct! Well done.';
+    } else {
+      tintColor = AppColors.error;
+      title = 'Not quite. Check the explanation below.';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tintColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tintColor.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _timedOut
+                    ? Icons.timer_off_rounded
+                    : (isCorrect
+                        ? Icons.check_circle_rounded
+                        : Icons.info_outline_rounded),
+                color: tintColor,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.dark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            question.explanation,
+            style: const TextStyle(
+              color: AppColors.dark,
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _difficultyColor(int difficulty) {
+    switch (difficulty) {
+      case 1:
+        return AppColors.success;
+      case 2:
+        return AppColors.warning;
+      default:
+        return AppColors.error;
+    }
+  }
+
+  String _formatCountdown(int seconds) {
+    final safe = seconds < 0 ? 0 : seconds;
+    final mins = safe ~/ 60;
+    final secs = safe % 60;
+    return '$mins:${secs.toString().padLeft(2, '0')}';
+  }
+}
+
+class _StatPill extends StatelessWidget {
+  final IconData? icon;
+  final Color? iconColor;
+  final String label;
+  final Color backgroundColor;
+  final Color textColor;
+  final Color? borderColor;
+
+  const _StatPill({
+    this.icon,
+    this.iconColor,
+    required this.label,
+    required this.backgroundColor,
+    required this.textColor,
+    this.borderColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(14),
+        border: borderColor != null ? Border.all(color: borderColor!) : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 15, color: iconColor ?? textColor),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
