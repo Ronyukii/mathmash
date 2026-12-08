@@ -1,86 +1,366 @@
-import 'dart:math';
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/challenge_models.dart';
 
 class ChallengeSessionStore extends ChangeNotifier {
+  ChallengeSessionStore({bool autoLoad = true}) {
+    if (autoLoad) {
+      unawaited(load());
+    }
+  }
+
   static final ChallengeSessionStore instance = ChallengeSessionStore();
 
-  ChallengeSessionStore();
+  static const String storageKey = 'mathmash_challenge_sessions_v1';
 
-  final Map<ChallengeMode, ChallengeModeStats> _modeStats = {};
-  final Map<(ChallengeMode, SchoolForm), ChallengeModeStats> _modeFormStats = {};
-  final Map<(SchoolForm, ChallengeTopic), ChallengeModeStats> _topicStats = {};
+  final List<ChallengeResult> _history = <ChallengeResult>[];
+  final Map<ChallengeMode, ChallengeModeStats> _byMode =
+      <ChallengeMode, ChallengeModeStats>{};
+  final Map<String, ChallengeModeStats> _byModeAndForm =
+      <String, ChallengeModeStats>{};
+  final Map<String, ChallengeModeStats> _byFormAndTopic =
+      <String, ChallengeModeStats>{};
 
   int _totalSessionsCompleted = 0;
   int _bestOverallStreak = 0;
+  bool _isLoaded = false;
 
+  bool get isLoaded => _isLoaded;
   int get totalSessionsCompleted => _totalSessionsCompleted;
   int get bestOverallStreak => _bestOverallStreak;
-
-  void recordResult(ChallengeResult result) {
-    _totalSessionsCompleted++;
-    _bestOverallStreak = max(_bestOverallStreak, result.bestStreak);
-
-    final mode = result.config.mode;
-    final form = result.config.form;
-
-    _modeStats[mode] = _mergeStats(_modeStats[mode], result);
-    _modeFormStats[(mode, form)] = _mergeStats(
-      _modeFormStats[(mode, form)],
-      result,
-    );
-
-    final topic = result.config.topic;
-    if (topic != null) {
-      _topicStats[(form, topic)] = _mergeStats(
-        _topicStats[(form, topic)],
-        result,
-      );
-    }
-
-    notifyListeners();
-  }
+  List<ChallengeResult> get history =>
+      List<ChallengeResult>.unmodifiable(_history);
 
   ChallengeModeStats statsForMode(ChallengeMode mode, {SchoolForm? form}) {
-    if (form == null) {
-      return _modeStats[mode] ?? ChallengeModeStats.empty;
+    if (form != null) {
+      return statsForModeAndForm(mode, form);
     }
-    return _modeFormStats[(mode, form)] ?? ChallengeModeStats.empty;
+    return _byMode[mode] ?? ChallengeModeStats.empty;
+  }
+
+  ChallengeModeStats statsForModeAndForm(ChallengeMode mode, SchoolForm form) {
+    return _byModeAndForm[_modeFormKey(mode, form)] ??
+        ChallengeModeStats.empty;
   }
 
   ChallengeModeStats statsForTopic(SchoolForm form, ChallengeTopic topic) {
-    return _topicStats[(form, topic)] ?? ChallengeModeStats.empty;
+    return _byFormAndTopic[_formTopicKey(form, topic)] ??
+        ChallengeModeStats.empty;
   }
 
-  void reset() {
-    _modeStats.clear();
-    _modeFormStats.clear();
-    _topicStats.clear();
-    _totalSessionsCompleted = 0;
-    _bestOverallStreak = 0;
-    notifyListeners();
+  String _modeFormKey(ChallengeMode mode, SchoolForm form) =>
+      '${mode.name}::${form.name}';
+
+  String _formTopicKey(SchoolForm form, ChallengeTopic topic) =>
+      '${form.name}::${topic.name}';
+
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawJson = prefs.getString(storageKey);
+      if (rawJson == null || rawJson.trim().isEmpty) {
+        _isLoaded = true;
+        notifyListeners();
+        return;
+      }
+
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map) {
+        _isLoaded = true;
+        notifyListeners();
+        return;
+      }
+
+      final data = Map<String, dynamic>.from(decoded);
+      _history.clear();
+      _byMode.clear();
+      _byModeAndForm.clear();
+      _byFormAndTopic.clear();
+
+      final rawHistory = data['history'];
+      if (rawHistory is List) {
+        for (final entry in rawHistory) {
+          if (entry is Map) {
+            final parsed = _tryParseResult(Map<String, dynamic>.from(entry));
+            if (parsed != null) {
+              _history.add(parsed);
+            }
+          }
+        }
+      }
+
+      _totalSessionsCompleted = math.max(
+        (data['totalSessionsCompleted'] as num?)?.toInt() ?? 0,
+        _history.length,
+      );
+      _bestOverallStreak =
+          (data['bestOverallStreak'] as num?)?.toInt() ?? 0;
+
+      if (_history.isNotEmpty) {
+        for (final result in _history) {
+          _applyResultToMaps(result);
+          _bestOverallStreak = math.max(_bestOverallStreak, result.bestStreak);
+        }
+      } else {
+        _hydrateMapsFromSaved(data);
+      }
+
+      _isLoaded = true;
+      notifyListeners();
+    } catch (_) {
+      _isLoaded = true;
+      notifyListeners();
+    }
+  }
+
+  void _hydrateMapsFromSaved(Map<String, dynamic> data) {
+    final savedByMode = data['byMode'];
+    if (savedByMode is Map) {
+      for (final entry in savedByMode.entries) {
+        final mode = _parseMode(entry.key.toString());
+        if (mode != null && entry.value is Map) {
+          _byMode[mode] = _statsFromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+        }
+      }
+    }
+
+    final savedByModeForm = data['byModeAndForm'];
+    if (savedByModeForm is Map) {
+      for (final entry in savedByModeForm.entries) {
+        if (entry.value is Map) {
+          _byModeAndForm[entry.key.toString()] = _statsFromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+        }
+      }
+    }
+
+    final savedByFormTopic = data['byFormAndTopic'];
+    if (savedByFormTopic is Map) {
+      for (final entry in savedByFormTopic.entries) {
+        if (entry.value is Map) {
+          _byFormAndTopic[entry.key.toString()] = _statsFromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          );
+        }
+      }
+    }
   }
 
   ChallengeModeStats _mergeStats(
-    ChallengeModeStats? previous,
+    ChallengeModeStats current,
     ChallengeResult result,
   ) {
-    final base = previous ?? ChallengeModeStats.empty;
-    final accuracy = result.accuracyPercent;
-    final isBetterScoreRun = !base.hasPlayed ||
-        accuracy > base.bestAccuracyPercent ||
-        (accuracy == base.bestAccuracyPercent &&
-            result.score > base.bestScore);
-
+    final accuracyInt = result.accuracyPercent;
     return ChallengeModeStats(
-      attempts: base.attempts + 1,
-      bestScore: isBetterScoreRun ? result.score : base.bestScore,
-      bestTotal: isBetterScoreRun ? result.totalQuestions : base.bestTotal,
-      bestAccuracyPercent: max(base.bestAccuracyPercent, accuracy),
-      bestStreak: max(base.bestStreak, result.bestStreak),
+      attempts: current.attempts + 1,
+      bestScore: math.max(current.bestScore, result.score),
+      bestTotal: result.score >= current.bestScore
+          ? result.totalQuestions
+          : current.bestTotal,
+      bestAccuracyPercent: math.max(current.bestAccuracyPercent, accuracyInt),
+      bestStreak: math.max(current.bestStreak, result.bestStreak),
       lastPlayed: result.completedAt,
     );
+  }
+
+  void _applyResultToMaps(ChallengeResult result) {
+    final mode = result.config.mode;
+    final form = result.config.form;
+    final topic = result.config.topic;
+
+    _byMode[mode] = _mergeStats(
+      _byMode[mode] ?? ChallengeModeStats.empty,
+      result,
+    );
+
+    final mfKey = _modeFormKey(mode, form);
+    _byModeAndForm[mfKey] = _mergeStats(
+      _byModeAndForm[mfKey] ?? ChallengeModeStats.empty,
+      result,
+    );
+
+    if (topic != null) {
+      final ftKey = _formTopicKey(form, topic);
+      _byFormAndTopic[ftKey] = _mergeStats(
+        _byFormAndTopic[ftKey] ?? ChallengeModeStats.empty,
+        result,
+      );
+    }
+  }
+
+  Future<void> recordResult(ChallengeResult result) async {
+    if (!_isLoaded) {
+      await load();
+    }
+
+    _history.insert(0, result);
+    _totalSessionsCompleted += 1;
+    _bestOverallStreak = math.max(_bestOverallStreak, result.bestStreak);
+    _applyResultToMaps(result);
+
+    notifyListeners();
+    await _persist();
+  }
+
+  Future<void> reset() async {
+    _history.clear();
+    _byMode.clear();
+    _byModeAndForm.clear();
+    _byFormAndTopic.clear();
+    _totalSessionsCompleted = 0;
+    _bestOverallStreak = 0;
+    _isLoaded = true;
+
+    notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(storageKey);
+    } catch (_) {}
+  }
+
+  Future<void> _persist() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = <String, dynamic>{
+        'totalSessionsCompleted': _totalSessionsCompleted,
+        'bestOverallStreak': _bestOverallStreak,
+        'history': _history.map(_resultToJson).toList(),
+        'byMode': <String, dynamic>{
+          for (final entry in _byMode.entries)
+            entry.key.name: _statsToJson(entry.value),
+        },
+        'byModeAndForm': <String, dynamic>{
+          for (final entry in _byModeAndForm.entries)
+            entry.key: _statsToJson(entry.value),
+        },
+        'byFormAndTopic': <String, dynamic>{
+          for (final entry in _byFormAndTopic.entries)
+            entry.key: _statsToJson(entry.value),
+        },
+      };
+      await prefs.setString(storageKey, jsonEncode(payload));
+    } catch (_) {}
+  }
+
+  Map<String, dynamic> _resultToJson(ChallengeResult r) {
+    return <String, dynamic>{
+      'score': r.score,
+      'totalQuestions': r.totalQuestions,
+      'bestStreak': r.bestStreak,
+      'finalAdaptiveLevel': r.finalAdaptiveLevel,
+      'elapsedSeconds': r.elapsed.inSeconds,
+      'completedAt': r.completedAt.toIso8601String(),
+      'config': <String, dynamic>{
+        'mode': r.config.mode.name,
+        'form': r.config.form.name,
+        'topic': r.config.topic?.name,
+        'questionCount': r.config.questionCount,
+        'timerEnabled': r.config.timerEnabled,
+        'secondsPerQuestion': r.config.secondsPerQuestion,
+      },
+    };
+  }
+
+  ChallengeResult? _tryParseResult(Map<String, dynamic> json) {
+    try {
+      final rawConfig = json['config'];
+      if (rawConfig is! Map) return null;
+      final cfg = Map<String, dynamic>.from(rawConfig);
+
+      final mode = _parseMode(cfg['mode']?.toString());
+      final form = _parseForm(cfg['form']?.toString());
+      if (mode == null || form == null) return null;
+
+      final topic = cfg['topic'] == null
+          ? null
+          : _parseTopic(cfg['topic'].toString());
+
+      final score = (json['score'] as num?)?.toInt() ?? 0;
+      final totalQuestions = (json['totalQuestions'] as num?)?.toInt() ?? 0;
+      final bestStreak = (json['bestStreak'] as num?)?.toInt() ?? 0;
+      final finalAdaptiveLevel =
+          ((json['finalAdaptiveLevel'] as num?)?.toInt() ?? 1).clamp(1, 3);
+      final elapsedSeconds = (json['elapsedSeconds'] as num?)?.toInt() ?? 0;
+      final completedAt =
+          DateTime.tryParse(json['completedAt']?.toString() ?? '') ??
+              DateTime.now();
+
+      final config = ChallengeConfig(
+        mode: mode,
+        form: form,
+        topic: topic,
+        questionCount: (cfg['questionCount'] as num?)?.toInt() ?? totalQuestions,
+        timerEnabled: (cfg['timerEnabled'] as bool?) ?? true,
+        secondsPerQuestion: (cfg['secondsPerQuestion'] as num?)?.toInt() ?? 45,
+      );
+
+      return ChallengeResult(
+        config: config,
+        score: score,
+        totalQuestions: totalQuestions,
+        bestStreak: bestStreak,
+        finalAdaptiveLevel: finalAdaptiveLevel,
+        elapsed: Duration(seconds: elapsedSeconds),
+        outcomes: const <ChallengeQuestionOutcome>[],
+        completedAt: completedAt,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _statsToJson(ChallengeModeStats s) {
+    return <String, dynamic>{
+      'attempts': s.attempts,
+      'bestScore': s.bestScore,
+      'bestTotal': s.bestTotal,
+      'bestAccuracyPercent': s.bestAccuracyPercent,
+      'bestStreak': s.bestStreak,
+      'lastPlayed': s.lastPlayed?.toIso8601String(),
+    };
+  }
+
+  ChallengeModeStats _statsFromJson(Map<String, dynamic> json) {
+    return ChallengeModeStats(
+      attempts: (json['attempts'] as num?)?.toInt() ?? 0,
+      bestScore: (json['bestScore'] as num?)?.toInt() ?? 0,
+      bestTotal: (json['bestTotal'] as num?)?.toInt() ?? 0,
+      bestAccuracyPercent: (json['bestAccuracyPercent'] as num?)?.toInt() ?? 0,
+      bestStreak: (json['bestStreak'] as num?)?.toInt() ?? 0,
+      lastPlayed: DateTime.tryParse(json['lastPlayed']?.toString() ?? ''),
+    );
+  }
+
+  ChallengeMode? _parseMode(String? name) {
+    if (name == null) return null;
+    for (final m in ChallengeMode.values) {
+      if (m.name == name) return m;
+    }
+    return null;
+  }
+
+  SchoolForm? _parseForm(String? name) {
+    if (name == null) return null;
+    for (final f in SchoolForm.values) {
+      if (f.name == name) return f;
+    }
+    return null;
+  }
+
+  ChallengeTopic? _parseTopic(String? name) {
+    if (name == null) return null;
+    for (final t in ChallengeTopic.values) {
+      if (t.name == name) return t;
+    }
+    return null;
   }
 }
