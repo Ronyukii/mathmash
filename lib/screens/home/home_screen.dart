@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import '../challenges/challenges_tab.dart';
 import '../learning/learning_map_screen.dart';
 import '../profile/profile_tab.dart';
@@ -21,6 +21,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+  int _progressRefreshTick = 0;
 
   ProfileStore get _profileStore =>
       widget.profileStore ?? ProfileStore.instance;
@@ -34,11 +35,17 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   List<Widget> get _pages => [
-        _DashboardTab(profileStore: _profileStore),
+        _DashboardTab(
+          profileStore: _profileStore,
+          refreshTick: _progressRefreshTick,
+        ),
         const LearningMapScreen(),
         ChallengesTab(profileStore: _profileStore),
         const _ProgressTab(),
-        ProfileTab(profileStore: _profileStore),
+        ProfileTab(
+          profileStore: _profileStore,
+          refreshTick: _progressRefreshTick,
+        ),
       ];
 
   static const List<String> _titles = [
@@ -68,7 +75,12 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() {
+            _selectedIndex = index;
+            if (index == 0 || index == 4) {
+              _progressRefreshTick++;
+            }
+          });
         },
         backgroundColor: AppColors.white,
         indicatorColor: AppColors.secondary.withValues(alpha: 0.16),
@@ -104,7 +116,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _selectTabIndex(int index) {
-    setState(() => _selectedIndex = index);
+    setState(() {
+      _selectedIndex = index;
+      if (index == 0 || index == 4) {
+        _progressRefreshTick++;
+      }
+    });
   }
 
   void _showInfo(String message) {
@@ -115,9 +132,13 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _DashboardTab extends StatelessWidget {
-  const _DashboardTab({required this.profileStore});
+  const _DashboardTab({
+    required this.profileStore,
+    required this.refreshTick,
+  });
 
   final ProfileStore profileStore;
+  final int refreshTick;
 
   @override
   Widget build(BuildContext context) {
@@ -184,7 +205,7 @@ class _DashboardTab extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const ProgressSummaryCard(),
+                  ProgressSummaryCard(refreshTick: refreshTick),
                 ],
               ),
             );

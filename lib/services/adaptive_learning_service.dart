@@ -88,7 +88,7 @@ class AdaptiveLearningService {
         level = (level - 1).clamp(
           minimumLevel,
           maximumLevel,
-        );
+        ).toInt();
         incorrectStreak = 0;
       }
     }

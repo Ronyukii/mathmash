@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import '../lessons/algebra_intro_screen.dart';
 import '../exercises/exercise_screen.dart';
 import '../../data/algebra_exercises.dart';
@@ -7,8 +7,9 @@ import '../../theme/app_colors.dart';
 class LearningMapScreen extends StatelessWidget {
   const LearningMapScreen({super.key});
 
-  static const List<_LearningTopic> topics = [
+  static const List<_LearningTopic> _topics = [
     _LearningTopic(
+      id: 'meet_algebra',
       title: 'Meet Algebra',
       subtitle: 'Discover variables and constants',
       difficulty: 'Beginner',
@@ -17,6 +18,7 @@ class LearningMapScreen extends StatelessWidget {
       lessons: 3,
     ),
     _LearningTopic(
+      id: 'algebraic_terms',
       title: 'Algebraic Terms',
       subtitle: 'Understand coefficients and terms',
       difficulty: 'Beginner',
@@ -25,6 +27,7 @@ class LearningMapScreen extends StatelessWidget {
       lessons: 3,
     ),
     _LearningTopic(
+      id: 'algebraic_expressions',
       title: 'Algebraic Expressions',
       subtitle: 'Write and evaluate expressions',
       difficulty: 'Intermediate',
@@ -33,6 +36,7 @@ class LearningMapScreen extends StatelessWidget {
       lessons: 4,
     ),
     _LearningTopic(
+      id: 'simplifying_expressions',
       title: 'Simplifying Expressions',
       subtitle: 'Combine like terms',
       difficulty: 'Intermediate',
@@ -41,6 +45,7 @@ class LearningMapScreen extends StatelessWidget {
       lessons: 4,
     ),
     _LearningTopic(
+      id: 'linear_equations',
       title: 'Linear Equations',
       subtitle: 'Understand equality and equations',
       difficulty: 'Advanced',
@@ -78,10 +83,10 @@ class LearningMapScreen extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         ...List.generate(
-          topics.length,
+          _topics.length,
           (index) => _buildTopic(
             context,
-            topics[index],
+            _topics[index],
             index,
           ),
         ),
@@ -347,11 +352,16 @@ class LearningMapScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => const ExerciseScreen(
-                          title: 'Algebra Basics',
-                          topic: 'Meet Algebra',
-                          exerciseId: 'algebra_basics',
-                          questions: algebraBasicsQuestions, topicId: '',
+                        builder: (context) => ExerciseScreen(
+                          title: topic.id == 'meet_algebra'
+                              ? 'Algebra Basics'
+                              : topic.title,
+                          topic: topic.title,
+                          exerciseId: topic.id == 'meet_algebra'
+                              ? 'algebra_basics'
+                              : '${topic.id}_exercise',
+                          topicId: topic.id,
+                          questions: algebraBasicsQuestions,
                         ),
                       ),
                     );
@@ -359,6 +369,24 @@ class LearningMapScreen extends StatelessWidget {
                   child: const Text('Explore Topic'),
                 ),
               ),
+              if (topic.id == 'meet_algebra') ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const AlgebraIntroScreen(),
+                        ),
+                      );
+                    },
+                    child: const Text('Start Intro Lesson'),
+                  ),
+                ),
+              ],
             ],
           ),
         );
@@ -369,6 +397,7 @@ class LearningMapScreen extends StatelessWidget {
 
 class _LearningTopic {
   const _LearningTopic({
+    required this.id,
     required this.title,
     required this.subtitle,
     required this.difficulty,
@@ -377,6 +406,7 @@ class _LearningTopic {
     required this.lessons,
   });
 
+  final String id;
   final String title;
   final String subtitle;
   final String difficulty;

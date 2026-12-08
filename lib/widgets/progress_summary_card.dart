@@ -1,16 +1,42 @@
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../services/progress_service.dart';
 import '../theme/app_colors.dart';
 
-class ProgressSummaryCard extends StatelessWidget {
-  const ProgressSummaryCard({super.key});
+class ProgressSummaryCard extends StatefulWidget {
+  const ProgressSummaryCard({
+    super.key,
+    this.refreshTick = 0,
+  });
+
+  final int refreshTick;
+
+  @override
+  State<ProgressSummaryCard> createState() => _ProgressSummaryCardState();
+}
+
+class _ProgressSummaryCardState extends State<ProgressSummaryCard> {
+  late Future<Map<String, dynamic>> _summaryFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _summaryFuture = _loadSummary();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProgressSummaryCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) {
+      _summaryFuture = _loadSummary();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
-      future: _loadSummary(),
+      future: _summaryFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Card(

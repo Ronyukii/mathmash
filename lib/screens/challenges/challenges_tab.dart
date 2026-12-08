@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../data/challenges/challenge_question_bank.dart';
 import '../../models/challenge_models.dart';

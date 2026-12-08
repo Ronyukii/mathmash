@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 import '../../models/challenge_models.dart';
 import '../../models/user_profile.dart';
@@ -32,11 +32,13 @@ class ProfileTab extends StatefulWidget {
     this.profileStore,
     this.challengeStore,
     this.statsLoader,
+    this.refreshTick = 0,
   });
 
   final ProfileStore? profileStore;
   final ChallengeSessionStore? challengeStore;
   final ProfileStatsLoader? statsLoader;
+  final int refreshTick;
 
   @override
   State<ProfileTab> createState() => _ProfileTabState();
@@ -72,6 +74,9 @@ class _ProfileTabState extends State<ProfileTab> {
     if (oldChallenge != _challengeStore) {
       oldChallenge.removeListener(_onStoreChanged);
       _challengeStore.addListener(_onStoreChanged);
+    }
+    if (oldWidget.refreshTick != widget.refreshTick) {
+      _refreshStats();
     }
   }
 

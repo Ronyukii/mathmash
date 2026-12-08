@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mathmash/models/challenge_models.dart';
 import 'package:mathmash/screens/challenges/challenge_setup_sheet.dart';

@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import '../../services/progress_service.dart';
 import '../../services/adaptive_learning_service.dart';
 import '../../theme/app_colors.dart';
@@ -50,7 +50,9 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
 
   bool answered = false;
   bool showHint = false;
+  bool usedHintOnCurrentQuestion = false;
   bool completed = false;
+  bool isSaving = false;
 
   ExerciseQuestion get question =>
       widget.questions[currentQuestion];
@@ -64,7 +66,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
   Future<void> loadDifficulty() async {
     final level =
         await AdaptiveLearningService.getDifficultyLevel(
-      widget.exerciseId,
+      widget.topicId,
     );
 
     if (!mounted) return;
@@ -84,6 +86,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     setState(() {
       selectedAnswer = index;
       answered = true;
+      attempts++;
 
       if (isCorrect) {
         score++;
@@ -96,7 +99,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           await AdaptiveLearningService.recordAnswer(
         topicId: widget.topicId,
         isCorrect: isCorrect,
-        usedHint: showHint,
+        usedHint: usedHintOnCurrentQuestion,
       );
 
       if (!mounted) return;
@@ -125,10 +128,13 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
         selectedAnswer = null;
         answered = false;
         showHint = false;
+        usedHintOnCurrentQuestion = false;
       });
     } else {
+      if (isSaving) return;
+
       setState(() {
-        completed = true;
+        isSaving = true;
       });
 
       try {
@@ -146,6 +152,13 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           ),
         );
       }
+
+      if (!mounted) return;
+
+      setState(() {
+        isSaving = false;
+        completed = true;
+      });
     }
   }
 
@@ -157,7 +170,9 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
       selectedAnswer = null;
       answered = false;
       showHint = false;
+      usedHintOnCurrentQuestion = false;
       completed = false;
+      isSaving = false;
     });
   }
 
@@ -318,6 +333,9 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                   : () {
                       setState(() {
                         showHint = !showHint;
+                        if (showHint) {
+                          usedHintOnCurrentQuestion = true;
+                        }
                       });
                     },
               icon: const Icon(Icons.lightbulb_outline),
@@ -443,7 +461,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: nextQuestion,
+                  onPressed: isSaving ? null : nextQuestion,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: AppColors.white,
