@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/routes.dart';
+import '../../services/auth/auth_store.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/common/mathmash_background.dart';
 
@@ -16,6 +18,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -25,16 +28,37 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
-  void _showDemoMessage() {
+  Future<void> _handleSignUp() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_isSubmitting) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Sign up UI is ready. Account registration is not connected yet.',
-        ),
-      ),
+    setState(() => _isSubmitting = true);
+
+    final success = await AuthStore.instance.signUp(
+      displayName: _nameController.text.trim(),
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
     );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (success) {
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppRoutes.home,
+        (route) => false,
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AuthStore.instance.lastError ??
+                'Could not create account. Please try again.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   @override
@@ -55,34 +79,37 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: IconButton(
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => Navigator.pop(context),
                           icon: const Icon(
                             Icons.arrow_back,
                             color: AppColors.white,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 20),
                       const Text(
                         'Create Account',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.white,
-                          fontSize: 31,
+                          fontSize: 32,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'Join MathMash and start learning Modern Mathematics.',
+                        'Save and sync your MathMash algebra progress.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppColors.white, fontSize: 15),
                       ),
-                      const SizedBox(height: 32),
-                      const _FieldLabel('Student name'),
+                      const SizedBox(height: 36),
+                      const _FieldLabel('Display name'),
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _nameController,
+                        enabled: !_isSubmitting,
                         textCapitalization: TextCapitalization.words,
                         decoration: const InputDecoration(
                           hintText: 'Enter your name',
@@ -95,11 +122,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
                       const _FieldLabel('Email address'),
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _emailController,
+                        enabled: !_isSubmitting,
                         keyboardType: TextInputType.emailAddress,
                         decoration: const InputDecoration(
                           hintText: 'Enter your email',
@@ -115,19 +143,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
                       const _FieldLabel('Password'),
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _passwordController,
+                        enabled: !_isSubmitting,
                         obscureText: _obscurePassword,
                         decoration: InputDecoration(
-                          hintText: 'Create a password',
+                          hintText: 'At least 8 characters',
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
-                            onPressed: () => setState(
-                              () => _obscurePassword = !_obscurePassword,
-                            ),
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
                             icon: Icon(
                               _obscurePassword
                                   ? Icons.visibility_outlined
@@ -136,20 +167,36 @@ class _SignUpScreenState extends State<SignUpScreen> {
                           ),
                         ),
                         validator: (value) {
-                          if (value == null || value.length < 8) {
-                            return 'Use at least 8 characters.';
+                          if (value == null || value.isEmpty) {
+                            return 'Please enter a password.';
+                          }
+                          if (value.length < 8) {
+                            return 'Password must be at least 8 characters.';
                           }
                           return null;
                         },
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 30),
                       ElevatedButton(
-                        onPressed: _showDemoMessage,
-                        child: const Text('Create Account'),
+                        onPressed: _isSubmitting ? null : _handleSignUp,
+                        child: _isSubmitting
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                ),
+                              )
+                            : const Text('Sign Up'),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 18),
                       TextButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => Navigator.pushReplacementNamed(
+                                context,
+                                AppRoutes.signIn,
+                              ),
                         child: const Text(
                           'Already have an account? Sign In',
                           style: TextStyle(

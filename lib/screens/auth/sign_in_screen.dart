@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/routes.dart';
+import '../../services/auth/auth_store.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/common/mathmash_background.dart';
 
@@ -15,6 +17,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -23,16 +26,36 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
-  void _showDemoMessage() {
+  Future<void> _handleSignIn() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_isSubmitting) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Sign in UI is ready. Account authentication is not connected yet.',
-        ),
-      ),
+    setState(() => _isSubmitting = true);
+
+    final success = await AuthStore.instance.signIn(
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
     );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (success) {
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        AppRoutes.home,
+        (route) => false,
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AuthStore.instance.lastError ??
+                'Could not sign in. Please try again.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   @override
@@ -53,7 +76,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       Align(
                         alignment: Alignment.centerLeft,
                         child: IconButton(
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => Navigator.pop(context),
                           icon: const Icon(
                             Icons.arrow_back,
                             color: AppColors.white,
@@ -81,6 +106,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _emailController,
+                        enabled: !_isSubmitting,
                         keyboardType: TextInputType.emailAddress,
                         decoration: const InputDecoration(
                           hintText: 'Enter your email',
@@ -101,14 +127,17 @@ class _SignInScreenState extends State<SignInScreen> {
                       const SizedBox(height: 8),
                       TextFormField(
                         controller: _passwordController,
+                        enabled: !_isSubmitting,
                         obscureText: _obscurePassword,
                         decoration: InputDecoration(
                           hintText: 'Enter your password',
                           prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
-                            onPressed: () => setState(
-                              () => _obscurePassword = !_obscurePassword,
-                            ),
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
                             icon: Icon(
                               _obscurePassword
                                   ? Icons.visibility_outlined
@@ -125,13 +154,25 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                       const SizedBox(height: 30),
                       ElevatedButton(
-                        onPressed: _showDemoMessage,
-                        child: const Text('Sign In'),
+                        onPressed: _isSubmitting ? null : _handleSignIn,
+                        child: _isSubmitting
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                ),
+                              )
+                            : const Text('Sign In'),
                       ),
                       const SizedBox(height: 18),
                       TextButton(
-                        onPressed: () =>
-                            Navigator.pushReplacementNamed(context, '/sign-up'),
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => Navigator.pushReplacementNamed(
+                                context,
+                                AppRoutes.signUp,
+                              ),
                         child: const Text(
                           'New to MathMash? Sign Up',
                           style: TextStyle(
