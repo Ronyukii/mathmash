@@ -618,7 +618,7 @@ const List<ChallengeQuestion> form2ChallengeQuestions = [
     form: SchoolForm.form2,
     topic: ChallengeTopic.simplifyingExpressions,
     difficulty: 2,
-    prompt: 'Factorise 8a²b - 12ab².',
+    prompt: 'Factorise completely 8a²b - 12ab².',
     options: ['4ab(2a - 3b)', '4a²b²(2 - 3)', '2ab(4a - 6b)', '4ab(2b - 3a)'],
     correctIndex: 0,
     hint: 'Find the HCF of 8a²b and 12ab² first.',

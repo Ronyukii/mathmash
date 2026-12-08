@@ -11,11 +11,13 @@ import 'challenge_result_view.dart';
 class ChallengeSessionScreen extends StatefulWidget {
   final ChallengeConfig config;
   final List<ChallengeQuestion> questionBank;
+  final ValueChanged<ChallengeResult>? onSessionCompleted;
 
   const ChallengeSessionScreen({
     super.key,
     required this.config,
     required this.questionBank,
+    this.onSessionCompleted,
   });
 
   @override
@@ -150,12 +152,20 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
     _countdownTimer = null;
   }
 
-  void _startCountdownIfNeeded() {
+  bool get _isAdaptiveMode => widget.config.mode == ChallengeMode.quickPractice;
+
+  void _startCountdownIfNeeded({bool resetSeconds = true}) {
     _cancelCountdownTimer();
     if (!_timerEnabled || _answered || _completed || _questions.isEmpty) {
       return;
     }
-    _secondsRemaining = widget.config.secondsPerQuestion;
+    if (resetSeconds) {
+      _secondsRemaining = widget.config.secondsPerQuestion;
+    }
+    if (_secondsRemaining <= 0) {
+      _handleTimeout();
+      return;
+    }
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _answered || _completed || !_timerEnabled) {
         _cancelCountdownTimer();
@@ -211,8 +221,8 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       _selectedIndex = null;
       _answered = true;
       _timedOut = true;
-      _bannerMessage = update.feedback;
-      _bannerIsPositive = !update.leveledDown;
+      _bannerMessage = _isAdaptiveMode ? update.feedback : null;
+      _bannerIsPositive = !_isAdaptiveMode || !update.leveledDown;
     });
   }
 
@@ -244,8 +254,8 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       if (isCorrect) {
         _score++;
       }
-      _bannerMessage = update.feedback;
-      _bannerIsPositive = !update.leveledDown;
+      _bannerMessage = _isAdaptiveMode ? update.feedback : null;
+      _bannerIsPositive = !_isAdaptiveMode || !update.leveledDown;
     });
   }
 
@@ -337,6 +347,7 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       _completed = true;
       _result = result;
     });
+    widget.onSessionCompleted?.call(result);
   }
 
   void _restartSession() {
@@ -352,6 +363,9 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       Navigator.pop(context);
       return;
     }
+
+    final wasTimerRunning = _countdownTimer != null;
+    _cancelCountdownTimer();
 
     final shouldLeave = await showDialog<bool>(
       context: context,
@@ -391,9 +405,11 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       },
     );
 
-    if (shouldLeave == true && mounted) {
-      _cancelCountdownTimer();
+    if (!mounted) return;
+    if (shouldLeave == true) {
       Navigator.pop(context);
+    } else if (wasTimerRunning && _timerEnabled && !_answered && !_completed) {
+      _startCountdownIfNeeded(resetSeconds: false);
     }
   }
 

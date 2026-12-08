@@ -199,7 +199,7 @@ void main() {
         ),
       );
 
-      // Q1 & Q2: Easy • L1
+      // Q1 & Q2: Easy • L1 (answering 2 right must NOT show adaptive level-up banner in Topic mode)
       expect(find.text('Topic challenge'), findsOneWidget);
       expect(find.text('Form 2'), findsOneWidget);
       expect(find.text('Linear Equations'), findsOneWidget);
@@ -210,6 +210,10 @@ void main() {
       expect(find.text('Question 2 of 6'), findsOneWidget);
       expect(find.text('Easy • L1'), findsOneWidget);
       await _tapVisible(tester, find.text('2'));
+      expect(
+        find.textContaining('Level up! Difficulty increased'),
+        findsNothing,
+      );
       await _tapVisible(tester, find.text('Next Question'));
 
       // Q3 & Q4: Medium • L2 with transition banner on Q3
@@ -238,6 +242,9 @@ void main() {
 
       expect(find.text('100%'), findsOneWidget);
       expect(find.text('6/6'), findsOneWidget);
+      // Non-adaptive Topic challenge result omits adaptive level label.
+      expect(find.text('Accuracy'), findsOneWidget);
+      expect(find.textContaining('Accuracy • Level'), findsNothing);
     },
   );
 
@@ -486,6 +493,103 @@ void main() {
       await _tapVisible(tester, find.text('View Results'));
 
       expect(find.text('2/2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Countdown timer pauses while Leave confirmation dialog is open and resumes from remaining seconds',
+    (tester) async {
+      final bank = _buildBank(perDifficultyPerTopic: 2);
+      const config = ChallengeConfig(
+        mode: ChallengeMode.quickPractice,
+        form: SchoolForm.form1,
+        questionCount: 2,
+        timerEnabled: true,
+        secondsPerQuestion: 4,
+      );
+
+      await tester.pumpWidget(
+        _wrapWithHost(
+          sessionBuilder: (_) => ChallengeSessionScreen(
+            config: config,
+            questionBank: bank,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Launch Challenge'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('0:04'), findsOneWidget);
+
+      // Let 2 seconds elapse -> 0:02 remaining.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('0:02'), findsOneWidget);
+
+      // Open Leave dialog -> timer must pause.
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave challenge?'), findsOneWidget);
+
+      // Wait 5 seconds while dialog is open -> must NOT time out.
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text("Time's up!"), findsNothing);
+
+      // Cancel dialog -> resumes at 0:02 (not reset to 0:04).
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('0:02'), findsOneWidget);
+      expect(find.text("Time's up!"), findsNothing);
+
+      // Advance 1 second -> 0:01, then 1 more -> Time's up!
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('0:01'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text("Time's up!"), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ChallengeResultView renders cleanly with long stat values on narrow 360x640 viewport',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final result = ChallengeResult(
+        config: const ChallengeConfig(
+          mode: ChallengeMode.mixedChallenge,
+          form: SchoolForm.form3,
+          questionCount: 20,
+        ),
+        score: 20,
+        totalQuestions: 20,
+        bestStreak: 20,
+        finalAdaptiveLevel: 3,
+        elapsed: const Duration(minutes: 12, seconds: 34),
+        outcomes: const [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: ChallengeResultView(
+              result: result,
+              onTryAgain: () {},
+              onBackToChallenges: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('20/20'), findsOneWidget);
+      expect(find.text('12m 34s'), findsOneWidget);
+      expect(find.text('Accuracy'), findsOneWidget);
+      expect(find.textContaining('Accuracy • Level'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

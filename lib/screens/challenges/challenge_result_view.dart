@@ -35,40 +35,45 @@ class ChallengeResultView extends StatelessWidget {
               subtitle: subtitleParts.join(' • '),
               message: _encouragingMessage(accuracy),
               finalAdaptiveLevel: result.finalAdaptiveLevel,
+              showAdaptiveLevel:
+                  result.config.mode == ChallengeMode.quickPractice,
             ),
             const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: _ResultStatCard(
-                    icon: Icons.check_circle_outline_rounded,
-                    label: 'Score',
-                    value: '${result.score}/${result.totalQuestions}',
-                    tint: const Color(0xFFEAE8FF),
-                    iconColor: AppColors.secondary,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _ResultStatCard(
+                      icon: Icons.check_circle_outline_rounded,
+                      label: 'Score',
+                      value: '${result.score}/${result.totalQuestions}',
+                      tint: const Color(0xFFEAE8FF),
+                      iconColor: AppColors.secondary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ResultStatCard(
-                    icon: Icons.local_fire_department_rounded,
-                    label: 'Best Streak',
-                    value: '${result.bestStreak}',
-                    tint: const Color(0xFFFFEBDD),
-                    iconColor: const Color(0xFFCB814C),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ResultStatCard(
+                      icon: Icons.local_fire_department_rounded,
+                      label: 'Best Streak',
+                      value: '${result.bestStreak}',
+                      tint: const Color(0xFFFFEBDD),
+                      iconColor: const Color(0xFFCB814C),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ResultStatCard(
-                    icon: Icons.timer_outlined,
-                    label: 'Time Taken',
-                    value: _formatElapsed(result.elapsed),
-                    tint: const Color(0xFFE4EEFF),
-                    iconColor: AppColors.blue,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ResultStatCard(
+                      icon: Icons.timer_outlined,
+                      label: 'Time Taken',
+                      value: _formatElapsed(result.elapsed),
+                      tint: const Color(0xFFE4EEFF),
+                      iconColor: AppColors.blue,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 18),
             _BreakdownCard(result: result),
@@ -127,12 +132,14 @@ class _HeroSummaryCard extends StatelessWidget {
   final String subtitle;
   final String message;
   final int finalAdaptiveLevel;
+  final bool showAdaptiveLevel;
 
   const _HeroSummaryCard({
     required this.accuracy,
     required this.subtitle,
     required this.message,
     required this.finalAdaptiveLevel,
+    required this.showAdaptiveLevel,
   });
 
   @override
@@ -220,7 +227,9 @@ class _HeroSummaryCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  'Accuracy • Level $finalAdaptiveLevel',
+                  showAdaptiveLevel
+                      ? 'Accuracy • Level $finalAdaptiveLevel'
+                      : 'Accuracy',
                   style: TextStyle(
                     color: AppColors.peach.withValues(alpha: 0.95),
                     fontSize: 14,
@@ -276,15 +285,17 @@ class _ResultStatCard extends StatelessWidget {
             child: Icon(icon, color: iconColor, size: 20),
           ),
           const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: AppColors.primary,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                color: AppColors.primary,
+              ),
+              maxLines: 1,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(

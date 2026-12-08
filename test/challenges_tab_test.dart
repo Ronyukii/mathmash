@@ -269,5 +269,59 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'Try Again preserves first completed run in store without double-recording on exit',
+      (tester) async {
+        final store = ChallengeSessionStore();
+        final deterministicBank = [
+          for (var i = 1; i <= 5; i++)
+            ChallengeQuestion(
+              id: 'det_$i',
+              form: SchoolForm.form1,
+              topic: ChallengeTopic.meetAlgebra,
+              difficulty: 1,
+              prompt: 'Question $i',
+              options: const ['Correct', 'Wrong 1', 'Wrong 2', 'Wrong 3'],
+              correctIndex: 0,
+              hint: 'Hint $i',
+              explanation: 'Explanation $i',
+            ),
+        ];
+
+        await tester.pumpWidget(
+          _buildTabApp(store: store, questionBank: deterministicBank),
+        );
+
+        await _tapVisible(tester, find.text('Quick practice'));
+
+        // Run 1: answer all 5 correctly (5/5).
+        for (var i = 0; i < 5; i++) {
+          await _tapVisible(tester, find.text('Correct'));
+          await _tapVisible(
+            tester,
+            find.text(i < 4 ? 'Next Question' : 'View Results'),
+          );
+        }
+
+        expect(find.text('100%'), findsOneWidget);
+        expect(store.totalSessionsCompleted, 1);
+
+        // Tap Try Again, then leave mid-run 2.
+        await _tapVisible(tester, find.text('Try Again'));
+        expect(find.text('Question 1 of 5'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Leave'));
+        await tester.pumpAndSettle();
+
+        // Run 1 (5/5, 100%) must still be preserved with exactly 1 session recorded.
+        expect(find.byType(ChallengesTab), findsOneWidget);
+        expect(store.totalSessionsCompleted, 1);
+        expect(find.text('Sessions: 1'), findsOneWidget);
+        expect(find.text('Best: 5/5 (100%)'), findsOneWidget);
+      },
+    );
   });
 }

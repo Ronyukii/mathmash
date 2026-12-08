@@ -33,18 +33,16 @@ class _ChallengesTabState extends State<ChallengesTab> {
       widget.questionBank ?? allChallengeQuestions;
 
   Future<void> _launchSession(ChallengeConfig config) async {
-    final result = await Navigator.push<ChallengeResult>(
+    await Navigator.push<ChallengeResult>(
       context,
       MaterialPageRoute(
         builder: (_) => ChallengeSessionScreen(
           config: config,
           questionBank: _bank,
+          onSessionCompleted: _store.recordResult,
         ),
       ),
     );
-    if (result != null) {
-      _store.recordResult(result);
-    }
   }
 
   Future<void> _startQuickPractice() async {
