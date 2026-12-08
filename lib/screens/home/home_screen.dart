@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../challenges/challenges_tab.dart';
 import '../learning/learning_map_screen.dart';
 import '../../widgets/progress_summary_card.dart';
 import '../../theme/app_colors.dart';
@@ -16,7 +17,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const List<Widget> _pages = [
     _DashboardTab(),
     LearningMapScreen(),
-    _ChallengesTab(),
+    ChallengesTab(),
     _ProgressTab(),
     _ProfileTab(),
   ];
@@ -271,48 +272,6 @@ class _LearningTab extends StatelessWidget {
         const Text(
           'Topic examples are placeholders and will be aligned with the Form 1 syllabus during content development.',
           style: TextStyle(color: Colors.black54, fontSize: 12),
-        ),
-      ],
-    );
-  }
-}
-
-class _ChallengesTab extends StatelessWidget {
-  const _ChallengesTab();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const _IntroPanel(
-          title: 'Ready for a challenge?',
-          description: 'Practice what you know with short activities. Challenge questions will adapt as the learning design develops.',
-          icon: Icons.bolt_rounded,
-        ),
-        const SizedBox(height: 18),
-        _ChallengeCard(
-          title: 'Quick practice',
-          description: 'A short warm-up with basic algebra questions.',
-          tag: '5 questions',
-          icon: Icons.timer_outlined,
-          onTap: () => _showComingSoon(context, 'Quick practice'),
-        ),
-        const SizedBox(height: 12),
-        _ChallengeCard(
-          title: 'Topic challenge',
-          description: 'Focus on a topic you want to strengthen.',
-          tag: 'Choose a topic',
-          icon: Icons.track_changes_rounded,
-          onTap: () => _showComingSoon(context, 'Topic challenge'),
-        ),
-        const SizedBox(height: 12),
-        _ChallengeCard(
-          title: 'Mixed challenge',
-          description: 'Try a mix of algebra skills in one session.',
-          tag: 'Mixed topics',
-          icon: Icons.shuffle_rounded,
-          onTap: () => _showComingSoon(context, 'Mixed challenge'),
         ),
       ],
     );
@@ -620,47 +579,6 @@ class _TopicCard extends StatelessWidget {
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(description),
         trailing: Icon(icon, color: AppColors.secondary),
-      ),
-    );
-  }
-}
-
-class _ChallengeCard extends StatelessWidget {
-  const _ChallengeCard({
-    required this.title,
-    required this.description,
-    required this.tag,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String title;
-  final String description;
-  final String tag;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: AppColors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        leading: CircleAvatar(
-          radius: 25,
-          backgroundColor: AppColors.peach.withOpacity(0.5),
-          child: Icon(icon, color: AppColors.primary),
-        ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text('$description\n$tag'),
-        ),
-        isThreeLine: true,
-        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
       ),
     );
   }
