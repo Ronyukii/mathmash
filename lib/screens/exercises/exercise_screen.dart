@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../services/progress_service.dart';
 import '../../services/adaptive_learning_service.dart';
 import '../../theme/app_colors.dart';
@@ -167,11 +167,11 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     }
 
     if (index == question.correctAnswer) {
-      return AppColors.success.withOpacity(0.12);
+      return AppColors.success.withValues(alpha: 0.12);
     }
 
     if (index == selectedAnswer) {
-      return AppColors.error.withOpacity(0.12);
+      return AppColors.error.withValues(alpha: 0.12);
     }
 
     return AppColors.white;
@@ -179,7 +179,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
 
   Color optionBorderColor(int index) {
     if (!answered) {
-      return AppColors.secondary.withOpacity(0.3);
+      return AppColors.secondary.withValues(alpha: 0.3);
     }
 
     if (index == question.correctAnswer) {
@@ -190,7 +190,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
       return AppColors.error;
     }
 
-    return AppColors.secondary.withOpacity(0.3);
+    return AppColors.secondary.withValues(alpha: 0.3);
   }
 
   @override
@@ -220,7 +220,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
             Text(
               widget.topic,
               style: TextStyle(
-                color: AppColors.dark.withOpacity(0.65),
+                color: AppColors.dark.withValues(alpha: 0.65),
                 fontSize: 14,
               ),
             ),
@@ -251,7 +251,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                     Text(
                       'Level $currentDifficulty',
                       style: TextStyle(
-                        color: AppColors.dark.withOpacity(0.6),
+                        color: AppColors.dark.withValues(alpha: 0.6),
                         fontSize: 12,
                       ),
                     ),
@@ -269,7 +269,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                 value: progress,
                 minHeight: 9,
                 backgroundColor:
-                    AppColors.secondary.withOpacity(0.25),
+                    AppColors.secondary.withValues(alpha: 0.25),
                 valueColor: AlwaysStoppedAnimation<Color>(
                   AppColors.primary,
                 ),
@@ -330,7 +330,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.peach.withOpacity(0.3),
+                  color: AppColors.peach.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
@@ -345,7 +345,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
             Expanded(
               child: ListView.separated(
                 itemCount: question.options.length,
-                separatorBuilder: (_, __) =>
+                separatorBuilder: (_, _) =>
                     const SizedBox(height: 12),
                 itemBuilder: (context, index) {
                   final isCorrect =
@@ -374,7 +374,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: AppColors.secondary
-                                  .withOpacity(0.25),
+                                  .withValues(alpha: 0.25),
                               shape: BoxShape.circle,
                             ),
                             child: Text(
@@ -419,8 +419,8 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                 padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(
                   color: selectedAnswer == question.correctAnswer
-                      ? AppColors.success.withOpacity(0.12)
-                      : AppColors.error.withOpacity(0.12),
+                      ? AppColors.success.withValues(alpha: 0.12)
+                      : AppColors.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Column(

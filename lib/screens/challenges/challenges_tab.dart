@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../data/challenges/challenge_question_bank.dart';
 import '../../models/challenge_models.dart';
 import '../../services/challenge_session_store.dart';
+import '../../services/profile_store.dart';
 import '../../theme/app_colors.dart';
 import 'challenge_session_screen.dart';
 import 'challenge_setup_sheet.dart';
@@ -14,23 +15,65 @@ class ChallengesTab extends StatefulWidget {
     super.key,
     this.store,
     this.questionBank,
+    this.profileStore,
   });
 
   final ChallengeSessionStore? store;
   final List<ChallengeQuestion>? questionBank;
+  final ProfileStore? profileStore;
 
   @override
   State<ChallengesTab> createState() => _ChallengesTabState();
 }
 
 class _ChallengesTabState extends State<ChallengesTab> {
-  SchoolForm _selectedForm = SchoolForm.form1;
+  late SchoolForm _selectedForm;
+  late SchoolForm _lastProfileForm;
 
   ChallengeSessionStore get _store =>
       widget.store ?? ChallengeSessionStore.instance;
 
+  ProfileStore get _profileStore =>
+      widget.profileStore ?? ProfileStore.instance;
+
   List<ChallengeQuestion> get _bank =>
       widget.questionBank ?? allChallengeQuestions;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastProfileForm = _profileStore.profile.schoolForm;
+    _selectedForm = _lastProfileForm;
+    _profileStore.addListener(_handleProfileChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChallengesTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldProfile = oldWidget.profileStore ?? ProfileStore.instance;
+    if (oldProfile != _profileStore) {
+      oldProfile.removeListener(_handleProfileChanged);
+      _profileStore.addListener(_handleProfileChanged);
+      _lastProfileForm = _profileStore.profile.schoolForm;
+      _selectedForm = _lastProfileForm;
+    }
+  }
+
+  @override
+  void dispose() {
+    _profileStore.removeListener(_handleProfileChanged);
+    super.dispose();
+  }
+
+  void _handleProfileChanged() {
+    final nextProfileForm = _profileStore.profile.schoolForm;
+    if (nextProfileForm != _lastProfileForm) {
+      _lastProfileForm = nextProfileForm;
+      if (mounted && _selectedForm != nextProfileForm) {
+        setState(() => _selectedForm = nextProfileForm);
+      }
+    }
+  }
 
   Future<void> _launchSession(ChallengeConfig config) async {
     await Navigator.push<ChallengeResult>(
@@ -56,11 +99,14 @@ class _ChallengesTabState extends State<ChallengesTab> {
   }
 
   Future<void> _startConfiguredChallenge(ChallengeMode mode) async {
+    final prefs = _profileStore.profile.preferences;
     final config = await showChallengeSetupSheet(
       context: context,
       mode: mode,
       initialForm: _selectedForm,
       store: _store,
+      initialTimerEnabled: prefs.defaultTimerEnabled,
+      initialSecondsPerQuestion: prefs.defaultSecondsPerQuestion,
     );
     if (config == null || !mounted) return;
     if (config.form != _selectedForm) {

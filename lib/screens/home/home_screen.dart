@@ -1,11 +1,19 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../challenges/challenges_tab.dart';
 import '../learning/learning_map_screen.dart';
+import '../profile/profile_tab.dart';
+import '../../models/challenge_models.dart';
+import '../../services/profile_store.dart';
 import '../../widgets/progress_summary_card.dart';
 import '../../theme/app_colors.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({
+    super.key,
+    this.profileStore,
+  });
+
+  final ProfileStore? profileStore;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -14,13 +22,24 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
 
-  static const List<Widget> _pages = [
-    _DashboardTab(),
-    LearningMapScreen(),
-    ChallengesTab(),
-    _ProgressTab(),
-    _ProfileTab(),
-  ];
+  ProfileStore get _profileStore =>
+      widget.profileStore ?? ProfileStore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_profileStore.isLoaded) {
+      _profileStore.load();
+    }
+  }
+
+  List<Widget> get _pages => [
+        _DashboardTab(profileStore: _profileStore),
+        const LearningMapScreen(),
+        ChallengesTab(profileStore: _profileStore),
+        const _ProgressTab(),
+        ProfileTab(profileStore: _profileStore),
+      ];
 
   static const List<String> _titles = [
     'Home',
@@ -52,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => _selectedIndex = index);
         },
         backgroundColor: AppColors.white,
-        indicatorColor: AppColors.secondary.withOpacity(0.16),
+        indicatorColor: AppColors.secondary.withValues(alpha: 0.16),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -84,6 +103,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _selectTabIndex(int index) {
+    setState(() => _selectedIndex = index);
+  }
+
   void _showInfo(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
@@ -92,64 +115,80 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _DashboardTab extends StatelessWidget {
-  const _DashboardTab();
+  const _DashboardTab({required this.profileStore});
+
+  final ProfileStore profileStore;
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
       children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.primary, AppColors.purple],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'HELLO, LEARNER!',
-                      style: TextStyle(
-                        color: AppColors.blue,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Ready to mash\nsome maths?',
-                      style: TextStyle(
-                        color: AppColors.white,
-                        fontSize: 25,
-                        height: 1.15,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Small steps make big discoveries.',
-                      style: TextStyle(
-                        color: AppColors.white.withOpacity(0.85),
-                        fontSize: 13,
-                      ),
-                    ),
-                    const ProgressSummaryCard(),
-                  ],
+        ListenableBuilder(
+          listenable: profileStore,
+          builder: (context, _) {
+            final profile = profileStore.profile;
+            return Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.primary, AppColors.purple],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
+                borderRadius: BorderRadius.circular(24),
               ),
-              const SizedBox(width: 8),
-              const _BulbBadge(),
-            ],
-          ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'HELLO, ${profile.greetingName}!',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.blue,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Ready to mash\nsome maths?',
+                              style: TextStyle(
+                                color: AppColors.white,
+                                fontSize: 25,
+                                height: 1.15,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              '${profile.schoolForm.label} • Small steps make big discoveries.',
+                              style: TextStyle(
+                                color: AppColors.white.withValues(alpha: 0.85),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const _BulbBadge(),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const ProgressSummaryCard(),
+                ],
+              ),
+            );
+          },
         ),
         const SizedBox(height: 24),
         const _SectionHeading(
@@ -234,47 +273,7 @@ class _DashboardTab extends StatelessWidget {
 
   static void _selectTab(BuildContext context, int index) {
     final state = context.findAncestorStateOfType<_HomeScreenState>();
-    state?.setState(() => state._selectedIndex = index);
-  }
-}
-
-class _LearningTab extends StatelessWidget {
-  const _LearningTab();
-
-  @override
-  Widget build(BuildContext context) {
-    final topics = [
-      ('Getting to know algebra', 'Variables, constants and terms', Icons.lightbulb_outline),
-      ('Algebraic expressions', 'Understand and simplify expressions', Icons.functions),
-      ('Working with equations', 'Explore equality and simple equations', Icons.calculate_outlined),
-    ];
-
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const _IntroPanel(
-          title: 'Your learning map',
-          description: 'Explore the building blocks of algebra. Work through topics in any order while MathMash takes shape.',
-          icon: Icons.route_rounded,
-        ),
-        const SizedBox(height: 20),
-        for (var i = 0; i < topics.length; i++) ...[
-          _TopicCard(
-            number: i + 1,
-            title: topics[i].$1,
-            description: topics[i].$2,
-            icon: topics[i].$3,
-            onTap: () => _showComingSoon(context, 'Lesson content'),
-          ),
-          const SizedBox(height: 12),
-        ],
-        const SizedBox(height: 8),
-        const Text(
-          'Topic examples are placeholders and will be aligned with the Form 1 syllabus during content development.',
-          style: TextStyle(color: Colors.black54, fontSize: 12),
-        ),
-      ],
-    );
+    state?._selectTabIndex(index);
   }
 }
 
@@ -313,72 +312,6 @@ class _ProgressTab extends StatelessWidget {
         const Text(
           'Progress shown here is sample UI only. Local saving will be added when the first lesson and practice activities are implemented.',
           style: TextStyle(color: Colors.black54, fontSize: 12),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProfileTab extends StatelessWidget {
-  const _ProfileTab();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            children: [
-              CircleAvatar(
-                radius: 36,
-                backgroundColor: AppColors.peach,
-                child: Icon(Icons.person_rounded, size: 40, color: AppColors.primary),
-              ),
-              SizedBox(height: 12),
-              Text(
-                'Guest Learner',
-                style: TextStyle(color: AppColors.white, fontSize: 21, fontWeight: FontWeight.w800),
-              ),
-              SizedBox(height: 5),
-              Text(
-                'Progress is currently for this device',
-                style: TextStyle(color: AppColors.white.withOpacity(0.7), fontSize: 13),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        _ProfileOption(
-          icon: Icons.person_add_alt_1_rounded,
-          title: 'Create an account',
-          subtitle: 'Sync your learning across devices in a future connected version.',
-          onTap: () => _showComingSoon(context, 'Account creation and progress migration'),
-        ),
-        const SizedBox(height: 10),
-        _ProfileOption(
-          icon: Icons.settings_outlined,
-          title: 'Settings',
-          subtitle: 'App preferences and accessibility.',
-          onTap: () => _showComingSoon(context, 'Settings'),
-        ),
-        const SizedBox(height: 10),
-        _ProfileOption(
-          icon: Icons.info_outline_rounded,
-          title: 'About MathMash',
-          subtitle: 'Learn Modern Mathematics with confidence.',
-          onTap: () => showAboutDialog(
-            context: context,
-            applicationName: 'MathMash',
-            applicationVersion: '0.1.0',
-            applicationLegalese: 'An e-learning project for Form 1 students.',
-          ),
         ),
       ],
     );
@@ -451,14 +384,14 @@ class _ContinueCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.white,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.secondary.withOpacity(0.22)),
+          border: Border.all(color: AppColors.secondary.withValues(alpha: 0.22)),
         ),
         child: Row(
           children: [
             Container(
               width: 52,
               height: 52,
-              decoration: BoxDecoration(color: AppColors.secondary.withOpacity(0.14), borderRadius: BorderRadius.circular(16)),
+              decoration: BoxDecoration(color: AppColors.secondary.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(16)),
               child: const Icon(Icons.functions_rounded, color: AppColors.secondary, size: 28),
             ),
             const SizedBox(width: 14),
@@ -503,7 +436,7 @@ class _FeatureTile extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        leading: CircleAvatar(backgroundColor: color.withOpacity(0.13), child: Icon(icon, color: color)),
+        leading: CircleAvatar(backgroundColor: color.withValues(alpha: 0.13), child: Icon(icon, color: color)),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.dark)),
         subtitle: Text(description, style: const TextStyle(fontSize: 12)),
         trailing: const Icon(Icons.chevron_right_rounded),
@@ -536,49 +469,13 @@ class _IntroPanel extends StatelessWidget {
               children: [
                 Text(title, style: const TextStyle(color: AppColors.white, fontSize: 20, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 8),
-                Text(description, style: TextStyle(color: AppColors.white.withOpacity(0.86), fontSize: 13, height: 1.4)),
+                Text(description, style: TextStyle(color: AppColors.white.withValues(alpha: 0.86), fontSize: 13, height: 1.4)),
               ],
             ),
           ),
           const SizedBox(width: 12),
           Icon(icon, color: AppColors.peach, size: 42),
         ],
-      ),
-    );
-  }
-}
-
-class _TopicCard extends StatelessWidget {
-  const _TopicCard({
-    required this.number,
-    required this.title,
-    required this.description,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final int number;
-  final String title;
-  final String description;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: AppColors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.all(12),
-        leading: CircleAvatar(
-          backgroundColor: AppColors.secondary.withOpacity(0.14),
-          child: Text('$number', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900)),
-        ),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text(description),
-        trailing: Icon(icon, color: AppColors.secondary),
       ),
     );
   }
@@ -612,37 +509,11 @@ class _ProgressPlaceholder extends StatelessWidget {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 9,
-              backgroundColor: AppColors.secondary.withOpacity(0.13),
+              backgroundColor: AppColors.secondary.withValues(alpha: 0.13),
               valueColor: const AlwaysStoppedAnimation(AppColors.secondary),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ProfileOption extends StatelessWidget {
-  const _ProfileOption({required this.icon, required this.title, required this.subtitle, required this.onTap});
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: AppColors.white,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Icon(icon, color: AppColors.secondary, size: 27),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: const Icon(Icons.chevron_right_rounded),
       ),
     );
   }
@@ -657,17 +528,11 @@ class _BulbBadge extends StatelessWidget {
       width: 76,
       height: 76,
       decoration: BoxDecoration(
-        color: AppColors.secondary.withOpacity(0.25),
+        color: AppColors.secondary.withValues(alpha: 0.25),
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.blue.withOpacity(0.55), width: 1.5),
+        border: Border.all(color: AppColors.blue.withValues(alpha: 0.55), width: 1.5),
       ),
       child: const Icon(Icons.lightbulb_rounded, color: AppColors.peach, size: 43),
     );
   }
-}
-
-void _showComingSoon(BuildContext context, String feature) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('$feature will be implemented in the next development phase.')),
-  );
 }

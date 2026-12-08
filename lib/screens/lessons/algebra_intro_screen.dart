@@ -1,5 +1,5 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
 
@@ -176,7 +176,7 @@ class _AlgebraIntroScreenState
               value: progress,
               minHeight: 8,
               backgroundColor: AppColors.secondary
-                  .withOpacity(0.15),
+                  .withValues(alpha: 0.15),
               valueColor:
                   const AlwaysStoppedAnimation(
                 AppColors.secondary,
@@ -361,11 +361,11 @@ class _AlgebraIntroScreenState
 
               if (answered && isCorrect) {
                 background =
-                    AppColors.success.withOpacity(0.15);
+                    AppColors.success.withValues(alpha: 0.15);
                 border = AppColors.success;
               } else if (answered && isSelected) {
                 background =
-                    AppColors.error.withOpacity(0.12);
+                    AppColors.error.withValues(alpha: 0.12);
                 border = AppColors.error;
               }
 
@@ -424,7 +424,7 @@ class _AlgebraIntroScreenState
               padding: const EdgeInsets.all(17),
               decoration: BoxDecoration(
                 color: AppColors.secondary
-                    .withOpacity(0.10),
+                    .withValues(alpha: 0.10),
                 borderRadius:
                     BorderRadius.circular(16),
               ),
@@ -620,13 +620,13 @@ class _AlgebraIntroScreenState
         color: AppColors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: color.withOpacity(0.4),
+          color: color.withValues(alpha: 0.4),
         ),
       ),
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: color.withOpacity(0.2),
+            backgroundColor: color.withValues(alpha: 0.2),
             child: Text(
               symbol,
               style: const TextStyle(

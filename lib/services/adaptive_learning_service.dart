@@ -129,4 +129,9 @@ class AdaptiveLearningService {
 
     await preferences.setString(_storageKey, encoded);
   }
+
+  static Future<void> clearAll() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_storageKey);
+  }
 }

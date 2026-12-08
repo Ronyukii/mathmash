@@ -1,5 +1,5 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/progress_service.dart';
 import '../theme/app_colors.dart';
@@ -79,7 +79,7 @@ class ProgressSummaryCard extends StatelessWidget {
                   value: accuracy / 100,
                   minHeight: 9,
                   backgroundColor:
-                      AppColors.secondary.withOpacity(0.25),
+                      AppColors.secondary.withValues(alpha: 0.25),
                   valueColor: AlwaysStoppedAnimation<Color>(
                     AppColors.primary,
                   ),
@@ -142,7 +142,7 @@ class _ProgressItem extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: AppColors.dark.withOpacity(0.65),
+                  color: AppColors.dark.withValues(alpha: 0.65),
                   fontSize: 12,
                 ),
               ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../lessons/algebra_intro_screen.dart';
 import '../exercises/exercise_screen.dart';
 import '../../data/algebra_exercises.dart';
@@ -205,7 +205,7 @@ class LearningMapScreen extends StatelessWidget {
             color: AppColors.white,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: topic.color.withOpacity(0.25),
+              color: topic.color.withValues(alpha: 0.25),
             ),
           ),
           child: Row(
@@ -214,7 +214,7 @@ class LearningMapScreen extends StatelessWidget {
                 width: 55,
                 height: 55,
                 decoration: BoxDecoration(
-                  color: topic.color.withOpacity(0.13),
+                  color: topic.color.withValues(alpha: 0.13),
                   borderRadius: BorderRadius.circular(17),
                 ),
                 child: Icon(

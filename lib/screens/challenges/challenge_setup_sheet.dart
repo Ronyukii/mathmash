@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/challenge_models.dart';
 import '../../services/challenge_session_store.dart';
@@ -14,6 +14,8 @@ Future<ChallengeConfig?> showChallengeSetupSheet({
   required ChallengeMode mode,
   required SchoolForm initialForm,
   required ChallengeSessionStore store,
+  bool initialTimerEnabled = false,
+  int initialSecondsPerQuestion = 45,
 }) {
   return showModalBottomSheet<ChallengeConfig>(
     context: context,
@@ -22,8 +24,13 @@ Future<ChallengeConfig?> showChallengeSetupSheet({
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
     ),
-    builder: (context) =>
-        ChallengeSetupSheet(mode: mode, initialForm: initialForm, store: store),
+    builder: (context) => ChallengeSetupSheet(
+      mode: mode,
+      initialForm: initialForm,
+      store: store,
+      initialTimerEnabled: initialTimerEnabled,
+      initialSecondsPerQuestion: initialSecondsPerQuestion,
+    ),
   );
 }
 
@@ -34,25 +41,28 @@ class ChallengeSetupSheet extends StatefulWidget {
     required this.mode,
     required this.initialForm,
     required this.store,
+    this.initialTimerEnabled = false,
+    this.initialSecondsPerQuestion = 45,
   });
 
   final ChallengeMode mode;
   final SchoolForm initialForm;
   final ChallengeSessionStore store;
+  final bool initialTimerEnabled;
+  final int initialSecondsPerQuestion;
 
   @override
   State<ChallengeSetupSheet> createState() => _ChallengeSetupSheetState();
 }
 
 class _ChallengeSetupSheetState extends State<ChallengeSetupSheet> {
-  static const int _secondsPerQuestion = 45;
   static const List<int> _topicQuestionCounts = [5, 10, 15];
   static const List<int> _mixedQuestionCounts = [10, 15, 20];
 
   late SchoolForm _selectedForm;
   ChallengeTopic _selectedTopic = ChallengeTopic.meetAlgebra;
   late int _selectedQuestionCount;
-  bool _timerEnabled = false;
+  late bool _timerEnabled;
 
   bool get _isTopicChallenge => widget.mode == ChallengeMode.topicChallenge;
 
@@ -66,6 +76,7 @@ class _ChallengeSetupSheetState extends State<ChallengeSetupSheet> {
     super.initState();
     _selectedForm = widget.initialForm;
     _selectedQuestionCount = _defaultQuestionCount;
+    _timerEnabled = widget.initialTimerEnabled;
   }
 
   @override
@@ -388,11 +399,11 @@ class _ChallengeSetupSheetState extends State<ChallengeSetupSheet> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Timed mode',
                       style: TextStyle(
                         fontSize: 14,
@@ -400,10 +411,11 @@ class _ChallengeSetupSheetState extends State<ChallengeSetupSheet> {
                         color: AppColors.dark,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      '45 seconds per question',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                      '${widget.initialSecondsPerQuestion} seconds per question',
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.black54),
                     ),
                   ],
                 ),
@@ -431,7 +443,7 @@ class _ChallengeSetupSheetState extends State<ChallengeSetupSheet> {
         topic: _isTopicChallenge ? _selectedTopic : null,
         questionCount: _selectedQuestionCount,
         timerEnabled: _timerEnabled,
-        secondsPerQuestion: _secondsPerQuestion,
+        secondsPerQuestion: widget.initialSecondsPerQuestion,
       ),
     );
   }
