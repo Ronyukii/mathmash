@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../challenges/challenges_tab.dart';
 import '../learning/learning_map_screen.dart';
 import '../profile/profile_tab.dart';
+import '../progress/progress_tab.dart';
 import '../../models/challenge_models.dart';
 import '../../services/profile_store.dart';
 import '../../widgets/progress_summary_card.dart';
@@ -41,7 +42,10 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const LearningMapScreen(),
         ChallengesTab(profileStore: _profileStore),
-        const _ProgressTab(),
+        ProgressTab(
+          profileStore: _profileStore,
+          refreshTick: _progressRefreshTick,
+        ),
         ProfileTab(
           profileStore: _profileStore,
           refreshTick: _progressRefreshTick,
@@ -65,7 +69,8 @@ class _HomeScreenState extends State<HomeScreen> {
         actions: [
           IconButton(
             tooltip: 'Notifications',
-            onPressed: () => _showInfo('Notifications will be available in a future update.'),
+            onPressed: () =>
+                _showInfo('Notifications will be available in a future update.'),
             icon: const Icon(Icons.notifications_none_rounded),
           ),
           const SizedBox(width: 8),
@@ -77,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onDestinationSelected: (index) {
           setState(() {
             _selectedIndex = index;
-            if (index == 0 || index == 4) {
+            if (index == 0 || index == 3 || index == 4) {
               _progressRefreshTick++;
             }
           });
@@ -118,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _selectTabIndex(int index) {
     setState(() {
       _selectedIndex = index;
-      if (index == 0 || index == 4) {
+      if (index == 0 || index == 3 || index == 4) {
         _progressRefreshTick++;
       }
     });
@@ -298,47 +303,6 @@ class _DashboardTab extends StatelessWidget {
   }
 }
 
-class _ProgressTab extends StatelessWidget {
-  const _ProgressTab();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const _IntroPanel(
-          title: 'Every step counts',
-          description: 'Your completed lessons, practice results and topic mastery will appear here.',
-          icon: Icons.insights_rounded,
-        ),
-        const SizedBox(height: 18),
-        const _ProgressPlaceholder(
-          title: 'Overall learning progress',
-          value: '0%',
-          progress: 0,
-        ),
-        const SizedBox(height: 12),
-        const _ProgressPlaceholder(
-          title: 'Algebra topic mastery',
-          value: 'Not started',
-          progress: 0,
-        ),
-        const SizedBox(height: 12),
-        const _ProgressPlaceholder(
-          title: 'Achievements',
-          value: 'No badges yet',
-          progress: 0,
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Progress shown here is sample UI only. Local saving will be added when the first lesson and practice activities are implemented.',
-          style: TextStyle(color: Colors.black54, fontSize: 12),
-        ),
-      ],
-    );
-  }
-}
-
 class _SectionHeading extends StatelessWidget {
   const _SectionHeading({required this.title, required this.subtitle});
 
@@ -350,9 +314,19 @@ class _SectionHeading extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.dark)),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            color: AppColors.dark,
+          ),
+        ),
         const SizedBox(height: 3),
-        Text(subtitle, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        Text(
+          subtitle,
+          style: const TextStyle(fontSize: 12, color: Colors.black54),
+        ),
       ],
     );
   }
@@ -377,13 +351,30 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         children: [
-          CircleAvatar(radius: 19, backgroundColor: tint, child: Icon(icon, color: iconColor, size: 20)),
+          CircleAvatar(
+            radius: 19,
+            backgroundColor: tint,
+            child: Icon(icon, color: iconColor, size: 20),
+          ),
           const SizedBox(height: 8),
-          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppColors.primary)),
-          Text(label, style: const TextStyle(fontSize: 11, color: Colors.black54)),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
+              color: AppColors.primary,
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, color: Colors.black54),
+          ),
         ],
       ),
     );
@@ -412,21 +403,42 @@ class _ContinueCard extends StatelessWidget {
             Container(
               width: 52,
               height: 52,
-              decoration: BoxDecoration(color: AppColors.secondary.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(16)),
-              child: const Icon(Icons.functions_rounded, color: AppColors.secondary, size: 28),
+              decoration: BoxDecoration(
+                color: AppColors.secondary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Icon(
+                Icons.functions_rounded,
+                color: AppColors.secondary,
+                size: 28,
+              ),
             ),
             const SizedBox(width: 14),
             const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Start with algebra', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.dark)),
+                  Text(
+                    'Start with algebra',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: AppColors.dark,
+                    ),
+                  ),
                   SizedBox(height: 4),
-                  Text('Explore your first learning topic', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                  Text(
+                    'Explore your first learning topic',
+                    style: TextStyle(color: Colors.black54, fontSize: 12),
+                  ),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_ios_rounded, size: 17, color: AppColors.primary),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 17,
+              color: AppColors.primary,
+            ),
           ],
         ),
       ),
@@ -457,84 +469,20 @@ class _FeatureTile extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        leading: CircleAvatar(backgroundColor: color.withValues(alpha: 0.13), child: Icon(icon, color: color)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.dark)),
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: 0.13),
+          child: Icon(icon, color: color),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppColors.dark,
+          ),
+        ),
         subtitle: Text(description, style: const TextStyle(fontSize: 12)),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: onTap,
-      ),
-    );
-  }
-}
-
-class _IntroPanel extends StatelessWidget {
-  const _IntroPanel({required this.title, required this.description, required this.icon});
-
-  final String title;
-  final String description;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(color: AppColors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 8),
-                Text(description, style: TextStyle(color: AppColors.white.withValues(alpha: 0.86), fontSize: 13, height: 1.4)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Icon(icon, color: AppColors.peach, size: 42),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProgressPlaceholder extends StatelessWidget {
-  const _ProgressPlaceholder({required this.title, required this.value, required this.progress});
-
-  final String title;
-  final String value;
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(18)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
-              Text(value, style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 9,
-              backgroundColor: AppColors.secondary.withValues(alpha: 0.13),
-              valueColor: const AlwaysStoppedAnimation(AppColors.secondary),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -551,9 +499,16 @@ class _BulbBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.secondary.withValues(alpha: 0.25),
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.blue.withValues(alpha: 0.55), width: 1.5),
+        border: Border.all(
+          color: AppColors.blue.withValues(alpha: 0.55),
+          width: 1.5,
+        ),
       ),
-      child: const Icon(Icons.lightbulb_rounded, color: AppColors.peach, size: 43),
+      child: const Icon(
+        Icons.lightbulb_rounded,
+        color: AppColors.peach,
+        size: 43,
+      ),
     );
   }
 }
