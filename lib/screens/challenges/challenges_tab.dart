@@ -83,6 +83,9 @@ class _ChallengesTabState extends State<ChallengesTab> {
           config: config,
           questionBank: _bank,
           onSessionCompleted: _store.recordResult,
+          useAdaptiveGenerator:
+              config.mode == ChallengeMode.quickPractice &&
+                  widget.questionBank == null,
         ),
       ),
     );

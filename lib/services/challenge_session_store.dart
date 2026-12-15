@@ -2,19 +2,20 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/challenge_models.dart';
 
 class ChallengeSessionStore extends ChangeNotifier {
-  ChallengeSessionStore({bool autoLoad = true}) {
+  ChallengeSessionStore({bool autoLoad = false}) {
     if (autoLoad) {
       unawaited(load());
     }
   }
 
-  static final ChallengeSessionStore instance = ChallengeSessionStore();
+  static final ChallengeSessionStore instance =
+      ChallengeSessionStore(autoLoad: true);
 
   static const String storageKey = 'mathmash_challenge_sessions_v1';
 
@@ -28,6 +29,7 @@ class ChallengeSessionStore extends ChangeNotifier {
 
   int _totalSessionsCompleted = 0;
   int _bestOverallStreak = 0;
+  int _mutationEpoch = 0;
   bool _isLoaded = false;
 
   bool get isLoaded => _isLoaded;
@@ -60,19 +62,23 @@ class ChallengeSessionStore extends ChangeNotifier {
       '${form.name}::${topic.name}';
 
   Future<void> load() async {
+    final epochAtStart = _mutationEpoch;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (_mutationEpoch != epochAtStart) {
+        _isLoaded = true;
+        return;
+      }
+
       final rawJson = prefs.getString(storageKey);
       if (rawJson == null || rawJson.trim().isEmpty) {
         _isLoaded = true;
-        notifyListeners();
         return;
       }
 
       final decoded = jsonDecode(rawJson);
       if (decoded is! Map) {
         _isLoaded = true;
-        notifyListeners();
         return;
       }
 
@@ -159,12 +165,15 @@ class ChallengeSessionStore extends ChangeNotifier {
     ChallengeResult result,
   ) {
     final accuracyInt = result.accuracyPercent;
+    final isBetterScoreRun = !current.hasPlayed ||
+        accuracyInt > current.bestAccuracyPercent ||
+        (accuracyInt == current.bestAccuracyPercent &&
+            result.score >= current.bestScore);
+
     return ChallengeModeStats(
       attempts: current.attempts + 1,
-      bestScore: math.max(current.bestScore, result.score),
-      bestTotal: result.score >= current.bestScore
-          ? result.totalQuestions
-          : current.bestTotal,
+      bestScore: isBetterScoreRun ? result.score : current.bestScore,
+      bestTotal: isBetterScoreRun ? result.totalQuestions : current.bestTotal,
       bestAccuracyPercent: math.max(current.bestAccuracyPercent, accuracyInt),
       bestStreak: math.max(current.bestStreak, result.bestStreak),
       lastPlayed: result.completedAt,
@@ -196,21 +205,19 @@ class ChallengeSessionStore extends ChangeNotifier {
     }
   }
 
-  Future<void> recordResult(ChallengeResult result) async {
-    if (!_isLoaded) {
-      await load();
-    }
-
+  void recordResult(ChallengeResult result) {
+    _mutationEpoch++;
     _history.insert(0, result);
     _totalSessionsCompleted += 1;
     _bestOverallStreak = math.max(_bestOverallStreak, result.bestStreak);
     _applyResultToMaps(result);
 
     notifyListeners();
-    await _persist();
+    unawaited(_persist());
   }
 
-  Future<void> reset() async {
+  void reset() {
+    _mutationEpoch++;
     _history.clear();
     _byMode.clear();
     _byModeAndForm.clear();
@@ -220,7 +227,10 @@ class ChallengeSessionStore extends ChangeNotifier {
     _isLoaded = true;
 
     notifyListeners();
+    unawaited(_clearPersisted());
+  }
 
+  Future<void> _clearPersisted() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(storageKey);

@@ -151,9 +151,9 @@ class ChallengeEngine {
   }
 
   /// Picks or generates the next question adapted to [targetDifficulty] (`1..3`).
-  /// When [useGenerator] is true (default), generates a fresh numerically-scaled
-  /// question via [AdaptiveQuestionGenerator] for the target topic and level,
-  /// avoiding [usedIds] and falling back to [bank] if needed.
+  /// Defaults [useGenerator] to `false` for deterministic bank-based selection
+  /// (respecting [form], [topic], [usedIds], and nearest-difficulty fallback),
+  /// invoking [AdaptiveQuestionGenerator] only when [useGenerator] is `true`.
   static ChallengeQuestion? pickNextAdaptiveQuestion({
     required SchoolForm form,
     required int targetDifficulty,
@@ -162,7 +162,7 @@ class ChallengeEngine {
     ChallengeTopic? topic,
     Random? random,
     AdaptiveQuestionGenerator? generator,
-    bool useGenerator = true,
+    bool useGenerator = false,
   }) {
     final rng = random ?? Random();
     final clampedTarget = targetDifficulty.clamp(1, 3);
