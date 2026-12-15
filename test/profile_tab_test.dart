@@ -8,6 +8,7 @@ import 'package:mathmash/screens/profile/settings_screen.dart';
 import 'package:mathmash/services/challenge_session_store.dart';
 import 'package:mathmash/services/profile_store.dart';
 import 'package:mathmash/theme/app_theme.dart';
+import 'package:mathmash/widgets/weekly_streak_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -72,7 +73,7 @@ void main() {
       expect(find.text('Guest Learner'), findsOneWidget);
       expect(find.text('Form 1'), findsOneWidget);
       expect(find.text('Local Profile'), findsOneWidget);
-      expect(find.text('LVL 1 • Algebra Explorer'), findsOneWidget);
+      expect(find.text('LVL 1 • Beginner'), findsOneWidget);
       expect(find.text('0 / 6 unlocked'), findsOneWidget);
       expect(find.text('Daily goal'), findsOneWidget);
       expect(find.text('10 Qs'), findsOneWidget);
@@ -111,8 +112,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 2 exercises + 1 challenge = 3 activities => LVL 3 Term Tamer
-      expect(find.text('LVL 3 • Term Tamer'), findsOneWidget);
+      // 2 exercises + 1 challenge = 3 activities => LVL 3 Intermediate
+      expect(find.text('LVL 3 • Intermediate'), findsOneWidget);
       // 5 of 6 badges unlocked (all except Math Regular which requires 5).
       expect(find.text('5 / 6 unlocked'), findsOneWidget);
       expect(find.text('90%'), findsOneWidget);
@@ -299,8 +300,45 @@ void main() {
           find.text('Form 2 • Small steps make big discoveries.'),
           findsOneWidget,
         );
+        expect(find.byType(WeeklyStreakCard), findsOneWidget);
+        expect(find.text('Weekly Streak'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('WeeklyStreakCard computes and renders active study streak days',
+        (tester) async {
+      final wednesday = DateTime(2026, 12, 16); // Wednesday
+      final dates = {
+        DateTime(2026, 12, 14), // Mon
+        DateTime(2026, 12, 15), // Tue
+        DateTime(2026, 12, 16), // Wed (today)
+      };
+
+      expect(computeDayStreak(dates, now: wednesday), 3);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: WeeklyStreakCard(
+                now: wednesday,
+                activeDatesOverride: dates,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Weekly Streak'), findsOneWidget);
+      expect(find.text('3 days'), findsOneWidget);
+      expect(find.text('Today done • 3/7 days this week'), findsOneWidget);
+      expect(find.text('Mo'), findsOneWidget);
+      expect(find.text('Su'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

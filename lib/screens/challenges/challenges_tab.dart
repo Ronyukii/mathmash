@@ -5,6 +5,7 @@ import '../../models/challenge_models.dart';
 import '../../services/challenge_session_store.dart';
 import '../../services/profile_store.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/common/math_graphics.dart';
 import 'challenge_session_screen.dart';
 import 'challenge_setup_sheet.dart';
 
@@ -144,68 +145,80 @@ class _ChallengesTabState extends State<ChallengesTab> {
           form: _selectedForm,
         );
 
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            const _ChallengeBanner(),
-            const SizedBox(height: 16),
-            _FormSelectorBar(
-              selectedForm: _selectedForm,
-              onFormSelected: (form) {
-                if (form != _selectedForm) {
-                  setState(() => _selectedForm = form);
-                }
-              },
-            ),
-            if (_store.totalSessionsCompleted > 0) ...[
+        return ColoredBox(
+          color: AppColors.lavenderBg,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+            children: [
+              const _ChallengeBanner(),
               const SizedBox(height: 12),
-              _SessionSummaryBar(
-                sessionsCompleted: _store.totalSessionsCompleted,
-                bestStreak: _store.bestOverallStreak,
+              _FormSelectorBar(
+                selectedForm: _selectedForm,
+                onFormSelected: (form) {
+                  if (form != _selectedForm) {
+                    setState(() => _selectedForm = form);
+                  }
+                },
+              ),
+              if (_store.totalSessionsCompleted > 0) ...[
+                const SizedBox(height: 10),
+                _SessionSummaryBar(
+                  sessionsCompleted: _store.totalSessionsCompleted,
+                  bestStreak: _store.bestOverallStreak,
+                ),
+              ],
+              const SizedBox(height: 12),
+              _ChallengeModeCard(
+                title: 'Quick practice',
+                description: 'A short warm-up with basic algebra questions.',
+                baseTag: '5 questions • Adaptive',
+                statusTag: _statusTagFor(
+                  quickStats,
+                  fallback: 'Ready to play',
+                ),
+                hasBestScore: quickStats.hasPlayed,
+                symbol: 'x',
+                italicSymbol: true,
+                tint: AppColors.softTintMint,
+                accentColor: AppColors.chartGreen,
+                onTap: _startQuickPractice,
+              ),
+              const SizedBox(height: 10),
+              _ChallengeModeCard(
+                title: 'Topic challenge',
+                description: 'Focus on a topic you want to strengthen.',
+                baseTag: '15 questions • Scales up',
+                statusTag: _statusTagFor(
+                  topicStats,
+                  fallback: 'Choose a topic',
+                ),
+                hasBestScore: topicStats.hasPlayed,
+                symbol: 'π',
+                italicSymbol: false,
+                tint: AppColors.softTintLavender,
+                accentColor: AppColors.chartElectricPurple,
+                onTap: () =>
+                    _startConfiguredChallenge(ChallengeMode.topicChallenge),
+              ),
+              const SizedBox(height: 10),
+              _ChallengeModeCard(
+                title: 'Mixed challenge',
+                description: 'Try a mix of algebra skills in one session.',
+                baseTag: '20 questions • Mixed topics',
+                statusTag: _statusTagFor(
+                  mixedStats,
+                  fallback: 'Varied difficulty',
+                ),
+                hasBestScore: mixedStats.hasPlayed,
+                symbol: '∑',
+                italicSymbol: false,
+                tint: AppColors.softTintCoral,
+                accentColor: AppColors.chartOrange,
+                onTap: () =>
+                    _startConfiguredChallenge(ChallengeMode.mixedChallenge),
               ),
             ],
-            const SizedBox(height: 16),
-            _ChallengeModeCard(
-              title: 'Quick practice',
-              description: 'A short warm-up with basic algebra questions.',
-              baseTag: '5 questions • Adaptive',
-              statusTag: _statusTagFor(
-                quickStats,
-                fallback: 'Ready to play',
-              ),
-              hasBestScore: quickStats.hasPlayed,
-              icon: Icons.timer_outlined,
-              onTap: _startQuickPractice,
-            ),
-            const SizedBox(height: 12),
-            _ChallengeModeCard(
-              title: 'Topic challenge',
-              description: 'Focus on a topic you want to strengthen.',
-              baseTag: '15 questions • Scales up',
-              statusTag: _statusTagFor(
-                topicStats,
-                fallback: 'Choose a topic',
-              ),
-              hasBestScore: topicStats.hasPlayed,
-              icon: Icons.track_changes_rounded,
-              onTap: () =>
-                  _startConfiguredChallenge(ChallengeMode.topicChallenge),
-            ),
-            const SizedBox(height: 12),
-            _ChallengeModeCard(
-              title: 'Mixed challenge',
-              description: 'Try a mix of algebra skills in one session.',
-              baseTag: '20 questions • Mixed topics',
-              statusTag: _statusTagFor(
-                mixedStats,
-                fallback: 'Varied difficulty',
-              ),
-              hasBestScore: mixedStats.hasPlayed,
-              icon: Icons.shuffle_rounded,
-              onTap: () =>
-                  _startConfiguredChallenge(ChallengeMode.mixedChallenge),
-            ),
-          ],
+          ),
         );
       },
     );
@@ -217,40 +230,47 @@ class _ChallengeBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(22),
-      ),
+    return const MathPurpleBanner(
+      padding: EdgeInsets.all(16),
       child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
+                  'QUIZ ARENA',
+                  style: TextStyle(
+                    color: AppColors.quizYellow,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
                   'Ready for a challenge?',
                   style: TextStyle(
                     color: AppColors.white,
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: 4),
                 Text(
                   'Test your algebra skills with quick warm-ups, focused topic sets, or mixed sessions.',
                   style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.86),
-                    fontSize: 13,
-                    height: 1.4,
+                    color: Color(0xFFEDE6FF),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          const Icon(Icons.bolt_rounded, color: AppColors.peach, size: 42),
+          SizedBox(width: 12),
+          Icon(Icons.bolt_rounded, color: AppColors.quizYellow, size: 38),
         ],
       ),
     );
@@ -268,13 +288,9 @@ class _FormSelectorBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFE5E1F5)),
-      ),
+    return MathLightCard(
+      borderRadius: 18,
+      padding: const EdgeInsets.all(4),
       child: Row(
         children: [
           for (final form in SchoolForm.values)
@@ -284,15 +300,15 @@ class _FormSelectorBar extends StatelessWidget {
                 selected: form == selectedForm,
                 child: Material(
                   color: form == selectedForm
-                      ? AppColors.primary
+                      ? AppColors.lavenderHeaderMid
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
                     onTap: () => onFormSelected(form),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        vertical: 10,
+                        vertical: 9,
                         horizontal: 8,
                       ),
                       child: Text(
@@ -301,11 +317,11 @@ class _FormSelectorBar extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
                           color: form == selectedForm
                               ? AppColors.white
-                              : AppColors.dark,
+                              : AppColors.mutedText,
                         ),
                       ),
                     ),
@@ -330,15 +346,11 @@ class _SessionSummaryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.secondary.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppColors.secondary.withValues(alpha: 0.22),
-        ),
-      ),
+    return MathLightCard(
+      color: AppColors.softTintYellow,
+      borderColor: AppColors.quizYellow,
+      borderRadius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Wrap(
         spacing: 16,
         runSpacing: 6,
@@ -352,7 +364,7 @@ class _SessionSummaryBar extends StatelessWidget {
           ),
           _SummaryMetric(
             icon: Icons.local_fire_department_rounded,
-            iconColor: const Color(0xFFCB814C),
+            iconColor: AppColors.chartOrange,
             label: 'Best streak: $bestStreak',
           ),
         ],
@@ -399,7 +411,10 @@ class _ChallengeModeCard extends StatelessWidget {
     required this.baseTag,
     required this.statusTag,
     required this.hasBestScore,
-    required this.icon,
+    required this.symbol,
+    required this.italicSymbol,
+    required this.tint,
+    required this.accentColor,
     required this.onTap,
   });
 
@@ -408,115 +423,91 @@ class _ChallengeModeCard extends StatelessWidget {
   final String baseTag;
   final String statusTag;
   final bool hasBestScore;
-  final IconData icon;
+  final String symbol;
+  final bool italicSymbol;
+  final Color tint;
+  final Color accentColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: AppColors.white,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 25,
-                backgroundColor: AppColors.peach.withValues(alpha: 0.5),
-                child: Icon(icon, color: AppColors.primary),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return MathLightCard(
+      onTap: onTap,
+      borderRadius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          MathSymbolBadge(
+            symbol: symbol,
+            italic: italicSymbol,
+            backgroundColor: tint,
+            textColor: accentColor,
+            size: 46,
+            fontSize: 19,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 15.5,
+                    color: AppColors.dark,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.mutedText,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                        color: AppColors.dark,
-                      ),
+                    MathPillBadge(
+                      label: baseTag,
+                      backgroundColor: AppColors.softTintBlue,
+                      foregroundColor: AppColors.mutedText,
+                      fontSize: 10.5,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.black54,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        _CardTagPill(
-                          label: baseTag,
-                          backgroundColor:
-                              AppColors.secondary.withValues(alpha: 0.1),
-                          textColor: AppColors.primary,
-                        ),
-                        _CardTagPill(
-                          label: statusTag,
-                          backgroundColor: hasBestScore
-                              ? AppColors.success.withValues(alpha: 0.15)
-                              : AppColors.secondary.withValues(alpha: 0.14),
-                          textColor: hasBestScore
-                              ? const Color(0xFF2B7A57)
-                              : AppColors.secondary,
-                        ),
-                      ],
+                    MathPillBadge(
+                      label: statusTag,
+                      backgroundColor: hasBestScore
+                          ? AppColors.softTintMint
+                          : AppColors.softTintLavender,
+                      foregroundColor: hasBestScore
+                          ? const Color(0xFF1A7A49)
+                          : AppColors.primary,
+                      fontSize: 10.5,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 16,
-                color: Colors.black54,
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CardTagPill extends StatelessWidget {
-  const _CardTagPill({
-    required this.label,
-    required this.backgroundColor,
-    required this.textColor,
-  });
-
-  final String label;
-  final Color backgroundColor;
-  final Color textColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w800,
-          color: textColor,
-        ),
+          const SizedBox(width: 8),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: AppColors.quizYellow,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.play_arrow_rounded,
+              size: 19,
+              color: AppColors.dark,
+            ),
+          ),
+        ],
       ),
     );
   }

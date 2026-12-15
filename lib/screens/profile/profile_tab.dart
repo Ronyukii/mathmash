@@ -9,6 +9,7 @@ import '../../services/profile_store.dart';
 import '../../services/progress_service.dart';
 import '../../services/sync/sync_coordinator.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/common/math_graphics.dart';
 import '../auth/sign_in_screen.dart';
 import '../auth/welcome_screen.dart';
 import 'edit_profile_sheet.dart';
@@ -317,100 +318,70 @@ class _ProfileTabState extends State<ProfileTab> {
         );
         final unlockedCount = badges.where((b) => b.unlocked).length;
 
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-          children: [
-            _ProfileHeroCard(
-              profile: profile,
-              displayName: heroDisplayName,
-              email: isAuthenticated ? authUser?.email : null,
-              isAuthenticated: isAuthenticated,
-              rank: rank,
-              totalActivities: totalActivities,
-              onEditTap: _openEditProfile,
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: _MiniStatCard(
-                    icon: Icons.assignment_turned_in_rounded,
-                    label: 'Exercises',
-                    value: '${_stats.exercisesCompleted}',
-                    tint: const Color(0xFFEAE8FF),
-                    iconColor: AppColors.secondary,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _MiniStatCard(
-                    icon: Icons.bolt_rounded,
-                    label: 'Challenges',
-                    value: '$challengesCompleted',
-                    tint: const Color(0xFFFFEBDD),
-                    iconColor: const Color(0xFFCB814C),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _MiniStatCard(
-                    icon: Icons.local_fire_department_rounded,
-                    label: 'Best streak',
-                    value: '$bestStreak',
-                    tint: const Color(0xFFE4EEFF),
-                    iconColor: AppColors.blue,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _GoalInfoStrip(
-              dailyGoal: profile.dailyGoal,
-              averageAccuracyPercent: _stats.averageAccuracyPercent,
-              adaptiveLevel: _stats.highestAdaptiveLevel,
-            ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Achievements',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.dark,
+        return ColoredBox(
+          color: AppColors.lavenderBg,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 32),
+            children: [
+              _ProfileHeroCard(
+                profile: profile,
+                displayName: heroDisplayName,
+                email: isAuthenticated ? authUser?.email : null,
+                isAuthenticated: isAuthenticated,
+                rank: rank,
+                totalActivities: totalActivities,
+                onEditTap: _openEditProfile,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _MiniStatCard(
+                      icon: Icons.assignment_turned_in_rounded,
+                      label: 'Exercises',
+                      value: '${_stats.exercisesCompleted}',
+                      tint: AppColors.softTintLavender,
+                      accent: AppColors.chartElectricPurple,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.secondary.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '$unlockedCount / ${badges.length} unlocked',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MiniStatCard(
+                      icon: Icons.bolt_rounded,
+                      label: 'Challenges',
+                      value: '$challengesCompleted',
+                      tint: AppColors.softTintYellow,
+                      accent: const Color(0xFFB27B00),
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Earn badges as you practise algebra and complete challenges.',
-              style: TextStyle(fontSize: 12, color: Colors.black54),
-            ),
-            const SizedBox(height: 12),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _MiniStatCard(
+                      icon: Icons.local_fire_department_rounded,
+                      label: 'Best streak',
+                      value: '$bestStreak',
+                      tint: AppColors.softTintCoral,
+                      accent: AppColors.chartOrange,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _GoalInfoStrip(
+                dailyGoal: profile.dailyGoal,
+                averageAccuracyPercent: _stats.averageAccuracyPercent,
+                adaptiveLevel: _stats.highestAdaptiveLevel,
+              ),
+              const SizedBox(height: 22),
+              MathSectionHeader(
+                title: 'Achievements',
+                subtitle:
+                    'Earn badges as you practise algebra and complete challenges.',
+                badgeText: '$unlockedCount / ${badges.length} unlocked',
+                badgeBackground: AppColors.quizYellow,
+                badgeForeground: AppColors.dark,
+              ),
+              const SizedBox(height: 12),
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -438,16 +409,14 @@ class _ProfileTabState extends State<ProfileTab> {
                 );
               },
             ),
-            const SizedBox(height: 24),
-            const Text(
-              'Account & Preferences',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppColors.dark,
+              const SizedBox(height: 22),
+              const MathSectionHeader(
+                title: 'Account & Preferences',
+                badgeText: 'Options',
+                badgeBackground: AppColors.softTintBlue,
+                badgeForeground: AppColors.primary,
               ),
-            ),
-            const SizedBox(height: 10),
+              const SizedBox(height: 10),
             _ProfileActionTile(
               key: const Key('profile_edit_tile'),
               icon: Icons.edit_rounded,
@@ -534,7 +503,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     );
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: AppColors.lavenderHeaderMid,
                     foregroundColor: AppColors.white,
                     minimumSize: const Size(double.infinity, 52),
                     shape: RoundedRectangleBorder(
@@ -546,7 +515,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     'Sign In',
                     style: TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                 ),
@@ -567,8 +536,8 @@ class _ProfileTabState extends State<ProfileTab> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.error,
                   side: BorderSide(
-                    color: AppColors.error.withValues(alpha: 0.45),
-                    width: 1.4,
+                    color: AppColors.error.withValues(alpha: 0.6),
+                    width: 1.6,
                   ),
                   backgroundColor: AppColors.white,
                   minimumSize: const Size(double.infinity, 52),
@@ -581,12 +550,13 @@ class _ProfileTabState extends State<ProfileTab> {
                   isAuthenticated ? 'Sign Out / Switch Account' : 'Log Off',
                   style: const TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
             ),
           ],
+        ),
         );
       },
     );
@@ -620,25 +590,21 @@ class _ProfileHeroCard extends StatelessWidget {
         ? 'Max rank'
         : '$totalActivities/${rank.nextThreshold}';
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppColors.primary, AppColors.purple],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-      ),
+    return MathPurpleBanner(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundColor: avatar.backgroundColor,
-                child: Icon(avatar.icon, size: 34, color: avatar.iconColor),
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: avatar.backgroundColor,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.white, width: 2.5),
+                ),
+                child: Icon(avatar.icon, size: 31, color: avatar.iconColor),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -675,19 +641,23 @@ class _ProfileHeroCard extends StatelessWidget {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        _HeaderPill(
+                        MathPillBadge(
                           label: profile.schoolForm.label,
-                          background: AppColors.peach,
-                          foreground: AppColors.dark,
+                          backgroundColor: AppColors.quizYellow,
+                          foregroundColor: AppColors.dark,
+                          fontSize: 11,
                         ),
-                        _HeaderPill(
+                        MathPillBadge(
                           label: isAuthenticated
                               ? 'Cloud Synced'
                               : 'Local Profile',
-                          background: isAuthenticated
-                              ? AppColors.success.withValues(alpha: 0.28)
-                              : AppColors.white.withValues(alpha: 0.16),
-                          foreground: AppColors.white,
+                          backgroundColor: isAuthenticated
+                              ? AppColors.softTintMint
+                              : AppColors.white.withValues(alpha: 0.22),
+                          foregroundColor: isAuthenticated
+                              ? const Color(0xFF1A7A49)
+                              : AppColors.white,
+                          fontSize: 11,
                         ),
                       ],
                     ),
@@ -699,18 +669,18 @@ class _ProfileHeroCard extends StatelessWidget {
                 tooltip: 'Edit profile',
                 onPressed: onEditTap,
                 style: IconButton.styleFrom(
-                  backgroundColor: AppColors.white.withValues(alpha: 0.16),
+                  backgroundColor: AppColors.white.withValues(alpha: 0.22),
                   foregroundColor: AppColors.white,
                 ),
-                icon: const Icon(Icons.edit_rounded, size: 20),
+                icon: const Icon(Icons.edit_rounded, size: 19),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.white.withValues(alpha: 0.12),
+              color: AppColors.white.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
@@ -725,40 +695,34 @@ class _ProfileHeroCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppColors.white,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w900,
                           fontSize: 13,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      nextLabel,
-                      style: TextStyle(
-                        color: AppColors.white.withValues(alpha: 0.85),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    MathPillBadge(
+                      label: nextLabel,
+                      backgroundColor: AppColors.quizYellow,
+                      foregroundColor: AppColors.dark,
+                      fontSize: 10,
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: LinearProgressIndicator(
-                    value: rankProgress,
-                    minHeight: 7,
-                    backgroundColor: AppColors.white.withValues(alpha: 0.2),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.peach,
-                    ),
-                  ),
+                MathProgressBar(
+                  value: rankProgress,
+                  height: 10,
+                  fillColor: AppColors.quizLime,
+                  trackColor: AppColors.white.withValues(alpha: 0.25),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   rank.subtitle,
                   style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.82),
+                    color: AppColors.white.withValues(alpha: 0.88),
                     fontSize: 11,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -770,66 +734,33 @@ class _ProfileHeroCard extends StatelessWidget {
   }
 }
 
-class _HeaderPill extends StatelessWidget {
-  const _HeaderPill({
-    required this.label,
-    required this.background,
-    required this.foreground,
-  });
-
-  final String label;
-  final Color background;
-  final Color foreground;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: foreground,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
 class _MiniStatCard extends StatelessWidget {
   const _MiniStatCard({
     required this.icon,
     required this.label,
     required this.value,
     required this.tint,
-    required this.iconColor,
+    required this.accent,
   });
 
   final IconData icon;
   final String label;
   final String value;
   final Color tint;
-  final Color iconColor;
+  final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
+    return MathLightCard(
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
       child: Column(
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: tint,
-            child: Icon(icon, color: iconColor, size: 19),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
+            child: Icon(icon, color: accent, size: 18),
           ),
           const SizedBox(height: 8),
           Text(
@@ -837,14 +768,18 @@ class _MiniStatCard extends StatelessWidget {
             style: const TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w900,
-              color: AppColors.primary,
+              color: AppColors.dark,
             ),
           ),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: Colors.black54),
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: AppColors.mutedText,
+            ),
           ),
         ],
       ),
@@ -865,12 +800,9 @@ class _GoalInfoStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return MathLightCard(
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
           Expanded(
@@ -911,7 +843,11 @@ class _StripMetric extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11, color: Colors.black54),
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: AppColors.mutedText,
+          ),
         ),
         const SizedBox(height: 2),
         Text(
@@ -920,7 +856,7 @@ class _StripMetric extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w900,
             color: AppColors.dark,
           ),
         ),
@@ -940,69 +876,76 @@ class _BadgeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = badge.unlocked ? badge.color : Colors.black38;
-
-    return InkWell(
+    return MathLightCard(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: badge.unlocked
-                ? badge.color.withValues(alpha: 0.4)
-                : Colors.black12,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: badge.unlocked
-                      ? badge.color.withValues(alpha: 0.14)
-                      : Colors.black.withValues(alpha: 0.06),
-                  child: Icon(badge.icon, size: 18, color: activeColor),
+      color: AppColors.white,
+      borderColor: badge.unlocked
+          ? AppColors.lavenderHeaderMid.withValues(alpha: 0.6)
+          : AppColors.cardBorder,
+      borderRadius: 18,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: badge.unlocked
+                      ? AppColors.softTintYellow
+                      : AppColors.softTintLavender,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                Icon(
-                  badge.unlocked
-                      ? Icons.check_circle_rounded
-                      : Icons.lock_outline_rounded,
+                child: Icon(
+                  badge.icon,
                   size: 16,
-                  color: badge.unlocked ? AppColors.success : Colors.black26,
+                  color: badge.unlocked
+                      ? AppColors.primary
+                      : AppColors.mutedText.withValues(alpha: 0.45),
                 ),
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  badge.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: badge.unlocked ? AppColors.dark : Colors.black54,
-                  ),
+              ),
+              Icon(
+                badge.unlocked
+                    ? Icons.verified_rounded
+                    : Icons.lock_outline_rounded,
+                size: 16,
+                color: badge.unlocked
+                    ? AppColors.success
+                    : AppColors.mutedText.withValues(alpha: 0.4),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                badge.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                  color: badge.unlocked ? AppColors.dark : AppColors.mutedText,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  badge.description,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, color: Colors.black45),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                badge.description,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.mutedText,
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1024,24 +967,56 @@ class _ProfileActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: AppColors.white,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Icon(icon, color: AppColors.secondary, size: 26),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontWeight: FontWeight.w800,
-            color: AppColors.dark,
+    return MathLightCard(
+      onTap: onTap,
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppColors.softTintLavender,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: AppColors.primary, size: 20),
           ),
-        ),
-        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: const Icon(Icons.chevron_right_rounded),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 14.5,
+                    color: AppColors.dark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.mutedText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.mutedText,
+          ),
+        ],
       ),
     );
   }

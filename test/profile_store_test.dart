@@ -71,10 +71,15 @@ void main() {
   group('LearnerRank and LearnerBadge', () {
     test('computes rank levels from total activity count', () {
       expect(LearnerRank.fromActivityCount(0).level, 1);
+      expect(LearnerRank.fromActivityCount(0).title, 'Beginner');
       expect(LearnerRank.fromActivityCount(1).level, 2);
+      expect(LearnerRank.fromActivityCount(1).title, 'Standard Student');
       expect(LearnerRank.fromActivityCount(3).level, 3);
+      expect(LearnerRank.fromActivityCount(3).title, 'Intermediate');
       expect(LearnerRank.fromActivityCount(6).level, 4);
+      expect(LearnerRank.fromActivityCount(6).title, 'Advanced');
       expect(LearnerRank.fromActivityCount(10).level, 5);
+      expect(LearnerRank.fromActivityCount(10).title, 'Expert');
       expect(LearnerRank.fromActivityCount(10).progressFor(10), 1.0);
     });
 

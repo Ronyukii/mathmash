@@ -98,8 +98,8 @@ class LearnerRank {
     if (totalActivities >= 10) {
       return const LearnerRank(
         level: 5,
-        title: 'MathMash Master',
-        subtitle: 'Top algebra adventurer!',
+        title: 'Expert',
+        subtitle: 'Top Form 1 mathematics mastery!',
         minActivities: 10,
         nextThreshold: null,
       );
@@ -107,8 +107,8 @@ class LearnerRank {
     if (totalActivities >= 6) {
       return const LearnerRank(
         level: 4,
-        title: 'Equation Pro',
-        subtitle: 'Balancing equations with confidence',
+        title: 'Advanced',
+        subtitle: 'Solving equations with confidence',
         minActivities: 6,
         nextThreshold: 10,
       );
@@ -116,8 +116,8 @@ class LearnerRank {
     if (totalActivities >= 3) {
       return const LearnerRank(
         level: 3,
-        title: 'Term Tamer',
-        subtitle: 'Building real algebra momentum',
+        title: 'Intermediate',
+        subtitle: 'Building strong algebra momentum',
         minActivities: 3,
         nextThreshold: 6,
       );
@@ -125,7 +125,7 @@ class LearnerRank {
     if (totalActivities >= 1) {
       return const LearnerRank(
         level: 2,
-        title: 'Variable Scout',
+        title: 'Standard Student',
         subtitle: 'Off to a great start!',
         minActivities: 1,
         nextThreshold: 3,
@@ -133,7 +133,7 @@ class LearnerRank {
     }
     return const LearnerRank(
       level: 1,
-      title: 'Algebra Explorer',
+      title: 'Beginner',
       subtitle: 'Complete an exercise or challenge to level up',
       minActivities: 0,
       nextThreshold: 1,
