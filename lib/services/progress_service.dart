@@ -1,18 +1,25 @@
-
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/exercise_progress.dart';
+import 'storage_scope.dart';
+import 'sync/sync_coordinator.dart';
 
 class ProgressService {
   static const String _storageKey = 'mathmash_exercise_progress';
 
-  // Load all saved exercise progress.
+  static String get _activeStorageKey => StorageScope.key(_storageKey);
+
+  // Load all saved exercise progress for the active storage scope.
   static Future<Map<String, ExerciseProgress>> getAllProgress() async {
     final preferences = await SharedPreferences.getInstance();
 
-    final savedData = preferences.getString(_storageKey);
+    String? savedData = preferences.getString(_activeStorageKey);
+    if ((savedData == null || savedData.isEmpty) && StorageScope.isGuest) {
+      savedData = preferences.getString(_storageKey);
+    }
 
     if (savedData == null || savedData.isEmpty) {
       return {};
@@ -80,7 +87,24 @@ class ProgressService {
       ),
     );
 
-    await preferences.setString(_storageKey, encoded);
+    await preferences.setString(_activeStorageKey, encoded);
+
+    if (!StorageScope.isGuest) {
+      unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
+    }
+  }
+
+  // Replace local cache for the active scope (used during cloud hydration).
+  static Future<void> replaceAllForCurrentScope(
+    Map<String, ExerciseProgress> allProgress,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    final encoded = jsonEncode(
+      allProgress.map(
+        (key, value) => MapEntry(key, value.toJson()),
+      ),
+    );
+    await preferences.setString(_activeStorageKey, encoded);
   }
 
   // Calculate the number of completed exercises.
@@ -103,9 +127,14 @@ class ProgressService {
     return totalAccuracy / progress.length;
   }
 
-  // Remove all saved exercise progress.
+  // Remove all saved exercise progress for the active scope.
   static Future<void> clearProgress() async {
     final preferences = await SharedPreferences.getInstance();
-    await preferences.remove(_storageKey);
+    await preferences.remove(_activeStorageKey);
+    if (StorageScope.isGuest) {
+      await preferences.remove(_storageKey);
+    } else {
+      unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
+    }
   }
 }

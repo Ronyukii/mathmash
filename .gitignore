@@ -44,3 +44,6 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 android/gradle.properties
+
+# Local Supabase credentials (share privately with teammates; never commit)
+supabase.env.json

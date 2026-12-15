@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import '../../models/challenge_models.dart';
 import '../../models/user_profile.dart';
 import '../../services/adaptive_learning_service.dart';
+import '../../services/auth/auth_store.dart';
 import '../../services/challenge_session_store.dart';
 import '../../services/profile_store.dart';
 import '../../services/progress_service.dart';
 import '../../theme/app_colors.dart';
-import '../auth/sign_up_screen.dart';
 import '../auth/welcome_screen.dart';
 import 'edit_profile_sheet.dart';
 import 'settings_screen.dart';
@@ -31,12 +31,14 @@ class ProfileTab extends StatefulWidget {
     super.key,
     this.profileStore,
     this.challengeStore,
+    this.authStore,
     this.statsLoader,
     this.refreshTick = 0,
   });
 
   final ProfileStore? profileStore;
   final ChallengeSessionStore? challengeStore;
+  final AuthStore? authStore;
   final ProfileStatsLoader? statsLoader;
   final int refreshTick;
 
@@ -53,9 +55,12 @@ class _ProfileTabState extends State<ProfileTab> {
   ChallengeSessionStore get _challengeStore =>
       widget.challengeStore ?? ChallengeSessionStore.instance;
 
+  AuthStore get _authStore => widget.authStore ?? AuthStore.instance;
+
   @override
   void initState() {
     super.initState();
+    _authStore.addListener(_onStoreChanged);
     _profileStore.addListener(_onStoreChanged);
     _challengeStore.addListener(_onStoreChanged);
     _refreshStats();
@@ -64,9 +69,14 @@ class _ProfileTabState extends State<ProfileTab> {
   @override
   void didUpdateWidget(covariant ProfileTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final oldAuth = oldWidget.authStore ?? AuthStore.instance;
     final oldProfile = oldWidget.profileStore ?? ProfileStore.instance;
     final oldChallenge =
         oldWidget.challengeStore ?? ChallengeSessionStore.instance;
+    if (oldAuth != _authStore) {
+      oldAuth.removeListener(_onStoreChanged);
+      _authStore.addListener(_onStoreChanged);
+    }
     if (oldProfile != _profileStore) {
       oldProfile.removeListener(_onStoreChanged);
       _profileStore.addListener(_onStoreChanged);
@@ -82,6 +92,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
   @override
   void dispose() {
+    _authStore.removeListener(_onStoreChanged);
     _profileStore.removeListener(_onStoreChanged);
     _challengeStore.removeListener(_onStoreChanged);
     super.dispose();
@@ -206,12 +217,57 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
+  Future<void> _confirmSignOutAndSwitch() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out & switch account?'),
+        content: const Text(
+          'Your account progress is synced separately from Guest Mode. '
+          'Signing out returns you to the welcome screen to sign in with '
+          'another account or continue as a guest.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            key: const Key('confirm_sign_out_button'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    await _authStore.signOut();
+    if (!mounted) return;
+
+    await Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const WelcomeScreen()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_profileStore, _challengeStore]),
+      listenable: Listenable.merge([_authStore, _profileStore, _challengeStore]),
       builder: (context, _) {
         final profile = _profileStore.profile;
+        final isAuthenticated = _authStore.isAuthenticated;
+        final authUser = _authStore.currentUser;
+        final heroDisplayName = isAuthenticated && authUser != null
+            ? (!profile.isDefaultName
+                ? profile.displayName
+                : (authUser.displayName?.trim().isNotEmpty == true
+                    ? authUser.displayName!.trim()
+                    : authUser.email))
+            : profile.displayName;
         final challengesCompleted = _challengeStore.totalSessionsCompleted;
         final bestStreak = _challengeStore.bestOverallStreak;
         final totalActivities = _stats.exercisesCompleted + challengesCompleted;
@@ -230,6 +286,9 @@ class _ProfileTabState extends State<ProfileTab> {
           children: [
             _ProfileHeroCard(
               profile: profile,
+              displayName: heroDisplayName,
+              email: isAuthenticated ? authUser?.email : null,
+              isAuthenticated: isAuthenticated,
               rank: rank,
               totalActivities: totalActivities,
               onEditTap: _openEditProfile,
@@ -378,20 +437,24 @@ class _ProfileTabState extends State<ProfileTab> {
               onTap: _showHowItWorks,
             ),
             const SizedBox(height: 10),
-            _ProfileActionTile(
-              key: const Key('profile_create_account_tile'),
-              icon: Icons.person_add_alt_1_rounded,
-              title: 'Create an account',
-              subtitle:
-                  'Preview sign-up UI (cloud sync planned for a future update).',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const SignUpScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: 10),
+            if (!isAuthenticated) ...[
+              _ProfileActionTile(
+                key: const Key('profile_sign_in_tile'),
+                icon: Icons.login_rounded,
+                title: 'Sign In / Create Account',
+                subtitle:
+                    'Sign in or register to save and sync your progress in the cloud.',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const WelcomeScreen(),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
             _ProfileActionTile(
               key: const Key('profile_about_tile'),
               icon: Icons.info_outline_rounded,
@@ -409,8 +472,14 @@ class _ProfileTabState extends State<ProfileTab> {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                key: const Key('profile_log_off_button'),
-                onPressed: _confirmLogOff,
+                key: Key(
+                  isAuthenticated
+                      ? 'profile_sign_out_button'
+                      : 'profile_log_off_button',
+                ),
+                onPressed: isAuthenticated
+                    ? _confirmSignOutAndSwitch
+                    : _confirmLogOff,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.error,
                   side: BorderSide(
@@ -424,9 +493,9 @@ class _ProfileTabState extends State<ProfileTab> {
                   ),
                 ),
                 icon: const Icon(Icons.logout_rounded),
-                label: const Text(
-                  'Log Off',
-                  style: TextStyle(
+                label: Text(
+                  isAuthenticated ? 'Sign Out / Switch Account' : 'Log Off',
+                  style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
@@ -443,12 +512,18 @@ class _ProfileTabState extends State<ProfileTab> {
 class _ProfileHeroCard extends StatelessWidget {
   const _ProfileHeroCard({
     required this.profile,
+    required this.displayName,
+    required this.email,
+    required this.isAuthenticated,
     required this.rank,
     required this.totalActivities,
     required this.onEditTap,
   });
 
   final UserProfile profile;
+  final String displayName;
+  final String? email;
+  final bool isAuthenticated;
   final LearnerRank rank;
   final int totalActivities;
   final VoidCallback onEditTap;
@@ -487,7 +562,7 @@ class _ProfileHeroCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      profile.displayName,
+                      displayName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -496,6 +571,21 @@ class _ProfileHeroCard extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                       ),
                     ),
+                    if (isAuthenticated &&
+                        email != null &&
+                        email!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        email!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.white.withValues(alpha: 0.85),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
@@ -507,8 +597,12 @@ class _ProfileHeroCard extends StatelessWidget {
                           foreground: AppColors.dark,
                         ),
                         _HeaderPill(
-                          label: 'Local Profile',
-                          background: AppColors.white.withValues(alpha: 0.16),
+                          label: isAuthenticated
+                              ? 'Cloud Synced'
+                              : 'Local Profile',
+                          background: isAuthenticated
+                              ? AppColors.success.withValues(alpha: 0.28)
+                              : AppColors.white.withValues(alpha: 0.16),
                           foreground: AppColors.white,
                         ),
                       ],

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../storage_scope.dart';
 import '../sync/sync_coordinator.dart';
 import 'auth_service.dart';
 import 'supabase_auth_service.dart';
@@ -12,11 +13,18 @@ class AuthStore extends ChangeNotifier {
     SyncCoordinator? syncCoordinator,
   })  : _authService = authService ?? SupabaseAuthService(),
         _syncCoordinator = syncCoordinator ?? SyncCoordinator.instance {
-    _subscription = _authService.authStateChanges.listen((user) {
-      _currentUser = user;
-      notifyListeners();
-    });
     _currentUser = _authService.currentUser;
+    StorageScope.setActiveUser(_currentUser?.id);
+    _attachAuthListener();
+    if (_currentUser != null) {
+      unawaited(
+        _syncCoordinator.loadAccountForUser(
+          userId: _currentUser!.id,
+          email: _currentUser!.email,
+          preferredDisplayName: _currentUser!.displayName,
+        ),
+      );
+    }
   }
 
   static final AuthStore instance = AuthStore._();
@@ -35,6 +43,28 @@ class AuthStore extends ChangeNotifier {
   bool get isBusy => _isBusy;
   String? get lastError => _lastError;
 
+  void _attachAuthListener() {
+    _subscription?.cancel();
+    _subscription = _authService.authStateChanges.listen((user) {
+      if (_isBusy) return;
+      if (user?.id == _currentUser?.id) return;
+      _currentUser = user;
+      if (user != null) {
+        StorageScope.setActiveUser(user.id);
+        unawaited(
+          _syncCoordinator.loadAccountForUser(
+            userId: user.id,
+            email: user.email,
+            preferredDisplayName: user.displayName,
+          ),
+        );
+      } else {
+        unawaited(_syncCoordinator.switchToGuestScope());
+      }
+      notifyListeners();
+    });
+  }
+
   @visibleForTesting
   void configureForTesting({
     required AuthService authService,
@@ -45,6 +75,8 @@ class AuthStore extends ChangeNotifier {
       _syncCoordinator = syncCoordinator;
     }
     _currentUser = _authService.currentUser;
+    StorageScope.setActiveUser(_currentUser?.id);
+    _attachAuthListener();
     notifyListeners();
   }
 
@@ -56,27 +88,28 @@ class AuthStore extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    final result = await _authService.signInWithEmail(
-      email: email,
-      password: password,
-    );
+    try {
+      final result = await _authService.signInWithEmail(
+        email: email,
+        password: password,
+      );
 
-    if (!result.success || result.user == null) {
-      _lastError = result.errorMessage ?? 'Sign-in failed.';
+      if (!result.success || result.user == null) {
+        _lastError = result.errorMessage ?? 'Sign-in failed.';
+        return false;
+      }
+
+      _currentUser = result.user;
+      await _syncCoordinator.loadAccountForUser(
+        userId: result.user!.id,
+        email: result.user!.email,
+        preferredDisplayName: result.user!.displayName,
+      );
+      return true;
+    } finally {
       _isBusy = false;
       notifyListeners();
-      return false;
     }
-
-    _currentUser = result.user;
-    await _syncCoordinator.migrateGuestDataToAccount(
-      userId: result.user!.id,
-      preferredDisplayName: result.user!.displayName,
-    );
-
-    _isBusy = false;
-    notifyListeners();
-    return true;
   }
 
   Future<bool> signUp({
@@ -88,28 +121,29 @@ class AuthStore extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    final result = await _authService.signUpWithEmail(
-      displayName: displayName,
-      email: email,
-      password: password,
-    );
+    try {
+      final result = await _authService.signUpWithEmail(
+        displayName: displayName,
+        email: email,
+        password: password,
+      );
 
-    if (!result.success || result.user == null) {
-      _lastError = result.errorMessage ?? 'Sign-up failed.';
+      if (!result.success || result.user == null) {
+        _lastError = result.errorMessage ?? 'Sign-up failed.';
+        return false;
+      }
+
+      _currentUser = result.user;
+      await _syncCoordinator.loadAccountForUser(
+        userId: result.user!.id,
+        email: result.user!.email,
+        preferredDisplayName: displayName,
+      );
+      return true;
+    } finally {
       _isBusy = false;
       notifyListeners();
-      return false;
     }
-
-    _currentUser = result.user;
-    await _syncCoordinator.migrateGuestDataToAccount(
-      userId: result.user!.id,
-      preferredDisplayName: displayName,
-    );
-
-    _isBusy = false;
-    notifyListeners();
-    return true;
   }
 
   Future<void> signOut() async {
@@ -117,10 +151,14 @@ class AuthStore extends ChangeNotifier {
     _lastError = null;
     notifyListeners();
 
-    await _authService.signOut();
-    _currentUser = null;
-    _isBusy = false;
-    notifyListeners();
+    try {
+      await _authService.signOut();
+      _currentUser = null;
+      await _syncCoordinator.switchToGuestScope();
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
   }
 
   @override
