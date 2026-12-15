@@ -7,7 +7,9 @@ import '../../services/auth/auth_store.dart';
 import '../../services/challenge_session_store.dart';
 import '../../services/profile_store.dart';
 import '../../services/progress_service.dart';
+import '../../services/sync/sync_coordinator.dart';
 import '../../theme/app_colors.dart';
+import '../auth/sign_in_screen.dart';
 import '../auth/welcome_screen.dart';
 import 'edit_profile_sheet.dart';
 import 'settings_screen.dart';
@@ -32,6 +34,7 @@ class ProfileTab extends StatefulWidget {
     this.profileStore,
     this.challengeStore,
     this.authStore,
+    this.syncCoordinator,
     this.statsLoader,
     this.refreshTick = 0,
   });
@@ -39,6 +42,7 @@ class ProfileTab extends StatefulWidget {
   final ProfileStore? profileStore;
   final ChallengeSessionStore? challengeStore;
   final AuthStore? authStore;
+  final SyncCoordinator? syncCoordinator;
   final ProfileStatsLoader? statsLoader;
   final int refreshTick;
 
@@ -56,6 +60,9 @@ class _ProfileTabState extends State<ProfileTab> {
       widget.challengeStore ?? ChallengeSessionStore.instance;
 
   AuthStore get _authStore => widget.authStore ?? AuthStore.instance;
+
+  SyncCoordinator get _syncCoordinator =>
+      widget.syncCoordinator ?? SyncCoordinator.instance;
 
   @override
   void initState() {
@@ -253,10 +260,39 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
+  Future<void> _handleManualSync() async {
+    if (_syncCoordinator.isSyncing || !_authStore.isAuthenticated) return;
+
+    final ok = await _syncCoordinator.syncCurrentUserProgress(
+      email: _authStore.currentUser?.email,
+      includeLocalGuestData: true,
+    );
+    if (!mounted) return;
+
+    await _refreshStats();
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Local progress synced to your account and cloud.'
+              : (_syncCoordinator.lastError ??
+                  'Unable to sync right now. Local progress is safe.'),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([_authStore, _profileStore, _challengeStore]),
+      listenable: Listenable.merge([
+        _authStore,
+        _profileStore,
+        _challengeStore,
+        _syncCoordinator,
+      ]),
       builder: (context, _) {
         final profile = _profileStore.profile;
         final isAuthenticated = _authStore.isAuthenticated;
@@ -437,7 +473,22 @@ class _ProfileTabState extends State<ProfileTab> {
               onTap: _showHowItWorks,
             ),
             const SizedBox(height: 10),
-            if (!isAuthenticated) ...[
+            if (isAuthenticated) ...[
+              _ProfileActionTile(
+                key: const Key('profile_sync_now_tile'),
+                icon: Icons.cloud_sync_rounded,
+                title: _syncCoordinator.isSyncing
+                    ? 'Syncing Progress...'
+                    : 'Sync Progress Now',
+                subtitle: _syncCoordinator.isSyncing
+                    ? 'Uploading your local data to the cloud...'
+                    : (_syncCoordinator.lastSyncedAt != null
+                        ? 'Up to date • Tap to manually sync local progress now.'
+                        : 'Manually sync your local progress up to the cloud.'),
+                onTap: _syncCoordinator.isSyncing ? () {} : _handleManualSync,
+              ),
+              const SizedBox(height: 10),
+            ] else ...[
               _ProfileActionTile(
                 key: const Key('profile_sign_in_tile'),
                 icon: Icons.login_rounded,
@@ -469,6 +520,39 @@ class _ProfileTabState extends State<ProfileTab> {
               ),
             ),
             const SizedBox(height: 18),
+            if (!isAuthenticated) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  key: const Key('profile_direct_sign_in_button'),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SignInScreen(),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.white,
+                    minimumSize: const Size(double.infinity, 52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text(
+                    'Sign In',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(

@@ -20,6 +20,9 @@ class SupabaseProgressRepository implements CloudProgressRepository {
   }
 
   @override
+  bool get isAvailable => _resolvedClient != null;
+
+  @override
   Future<CloudUserProgress?> fetchUserProgress(String userId) async {
     final client = _resolvedClient;
     if (client == null) return null;

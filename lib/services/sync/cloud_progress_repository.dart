@@ -45,6 +45,7 @@ class CloudUserProgress {
 }
 
 abstract class CloudProgressRepository {
+  bool get isAvailable;
   Future<CloudUserProgress?> fetchUserProgress(String userId);
   Future<void> upsertUserProgress(CloudUserProgress progress);
 }

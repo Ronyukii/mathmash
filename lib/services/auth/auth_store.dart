@@ -138,6 +138,7 @@ class AuthStore extends ChangeNotifier {
         userId: result.user!.id,
         email: result.user!.email,
         preferredDisplayName: displayName,
+        migrateGuestOnNewAccount: true,
       );
       return true;
     } finally {
