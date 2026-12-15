@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../models/challenge_models.dart';
+import '../../services/adaptive_learning_service.dart';
+import '../../services/adaptive_question_generator.dart';
 import '../../services/challenge_engine.dart';
 import '../../theme/app_colors.dart';
 import 'challenge_result_view.dart';
@@ -12,12 +14,14 @@ class ChallengeSessionScreen extends StatefulWidget {
   final ChallengeConfig config;
   final List<ChallengeQuestion> questionBank;
   final ValueChanged<ChallengeResult>? onSessionCompleted;
+  final Random? random;
 
   const ChallengeSessionScreen({
     super.key,
     required this.config,
     required this.questionBank,
     this.onSessionCompleted,
+    this.random,
   });
 
   @override
@@ -26,6 +30,7 @@ class ChallengeSessionScreen extends StatefulWidget {
 
 class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
   late AdaptiveTracker _adaptiveTracker;
+  late AdaptiveQuestionGenerator _adaptiveGenerator;
   final Stopwatch _sessionStopwatch = Stopwatch();
 
   List<ChallengeQuestion> _questions = [];
@@ -56,6 +61,9 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
     _timerEnabled = widget.config.timerEnabled;
     _secondsRemaining = widget.config.secondsPerQuestion;
     _adaptiveTracker = AdaptiveTracker();
+    _adaptiveGenerator = AdaptiveQuestionGenerator(
+      random: widget.random ?? Random(),
+    );
     _initSession();
   }
 
@@ -74,6 +82,31 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       return false;
     }
     return true;
+  }
+
+  ChallengeTopic? _resolveAdaptiveTopic(int questionIndex) {
+    if (widget.config.topic != null) {
+      return widget.config.topic;
+    }
+    if (ChallengeTopic.values.isEmpty) {
+      return null;
+    }
+    return ChallengeTopic.values[questionIndex % ChallengeTopic.values.length];
+  }
+
+  ChallengeQuestion? _pullAdaptiveQuestion({
+    required int targetDifficulty,
+    required int questionIndex,
+  }) {
+    return ChallengeEngine.pickNextAdaptiveQuestion(
+      form: widget.config.form,
+      targetDifficulty: targetDifficulty,
+      usedIds: _usedIds,
+      bank: widget.questionBank,
+      topic: _resolveAdaptiveTopic(questionIndex),
+      generator: _adaptiveGenerator,
+      useGenerator: true,
+    );
   }
 
   void _initSession() {
@@ -99,18 +132,15 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
           .where(_matchesConfigFilter)
           .map((q) => q.id)
           .toSet();
-      _totalPlannedQuestions = min(
+      _totalPlannedQuestions = max(
         widget.config.questionCount,
         availableUniqueIds.length,
       );
 
       if (_totalPlannedQuestions > 0) {
-        final first = ChallengeEngine.pickNextAdaptiveQuestion(
-          form: widget.config.form,
+        final first = _pullAdaptiveQuestion(
           targetDifficulty: _adaptiveTracker.level,
-          usedIds: _usedIds,
-          bank: widget.questionBank,
-          topic: widget.config.topic,
+          questionIndex: 0,
         );
         if (first != null) {
           _questions = [first];
@@ -201,9 +231,10 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
     _cancelCountdownTimer();
 
     final question = _currentQuestion;
+    final usedHint = _usedHintThisQuestion;
     final update = _adaptiveTracker.recordAnswer(
       isCorrect: false,
-      usedHint: _usedHintThisQuestion,
+      usedHint: usedHint,
     );
 
     _outcomes.add(
@@ -211,7 +242,7 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
         question: question,
         selectedIndex: null,
         isCorrect: false,
-        usedHint: _usedHintThisQuestion,
+        usedHint: usedHint,
         timedOut: true,
       ),
     );
@@ -224,6 +255,14 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       _bannerMessage = _isAdaptiveMode ? update.feedback : null;
       _bannerIsPositive = !_isAdaptiveMode || !update.leveledDown;
     });
+
+    unawaited(
+      AdaptiveLearningService.recordAnswer(
+        topicId: question.topic.id,
+        isCorrect: false,
+        usedHint: usedHint,
+      ),
+    );
   }
 
   void _selectAnswer(int index) {
@@ -232,9 +271,10 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
 
     final question = _currentQuestion;
     final isCorrect = index == question.correctIndex;
+    final usedHint = _usedHintThisQuestion;
     final update = _adaptiveTracker.recordAnswer(
       isCorrect: isCorrect,
-      usedHint: _usedHintThisQuestion,
+      usedHint: usedHint,
     );
 
     _outcomes.add(
@@ -242,7 +282,7 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
         question: question,
         selectedIndex: index,
         isCorrect: isCorrect,
-        usedHint: _usedHintThisQuestion,
+        usedHint: usedHint,
         timedOut: false,
       ),
     );
@@ -257,6 +297,14 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       _bannerMessage = _isAdaptiveMode ? update.feedback : null;
       _bannerIsPositive = !_isAdaptiveMode || !update.leveledDown;
     });
+
+    unawaited(
+      AdaptiveLearningService.recordAnswer(
+        topicId: question.topic.id,
+        isCorrect: isCorrect,
+        usedHint: usedHint,
+      ),
+    );
   }
 
   void _toggleHint() {
@@ -276,12 +324,9 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
 
     if (widget.config.mode == ChallengeMode.quickPractice) {
       if (_currentIndex + 1 < _totalPlannedQuestions) {
-        final next = ChallengeEngine.pickNextAdaptiveQuestion(
-          form: widget.config.form,
+        final next = _pullAdaptiveQuestion(
           targetDifficulty: _adaptiveTracker.level,
-          usedIds: _usedIds,
-          bank: widget.questionBank,
-          topic: widget.config.topic,
+          questionIndex: _currentIndex + 1,
         );
         if (next != null) {
           _usedIds.add(next.id);

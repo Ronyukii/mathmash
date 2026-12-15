@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../models/challenge_models.dart';
+import 'adaptive_question_generator.dart';
 
 class AdaptiveUpdate {
   final int previousLevel;
@@ -149,6 +150,10 @@ class ChallengeEngine {
     }
   }
 
+  /// Picks or generates the next question adapted to [targetDifficulty] (`1..3`).
+  /// When [useGenerator] is true (default), generates a fresh numerically-scaled
+  /// question via [AdaptiveQuestionGenerator] for the target topic and level,
+  /// avoiding [usedIds] and falling back to [bank] if needed.
   static ChallengeQuestion? pickNextAdaptiveQuestion({
     required SchoolForm form,
     required int targetDifficulty,
@@ -156,9 +161,35 @@ class ChallengeEngine {
     required List<ChallengeQuestion> bank,
     ChallengeTopic? topic,
     Random? random,
+    AdaptiveQuestionGenerator? generator,
+    bool useGenerator = true,
   }) {
     final rng = random ?? Random();
     final clampedTarget = targetDifficulty.clamp(1, 3);
+
+    if (useGenerator) {
+      final activeGenerator = generator ?? AdaptiveQuestionGenerator(random: rng);
+      final resolvedTopic = topic ??
+          _inferTopicFromBank(
+            form: form,
+            usedIds: usedIds,
+            bank: bank,
+            rng: rng,
+          );
+
+      if (resolvedTopic != null) {
+        for (var attempt = 0; attempt < 6; attempt++) {
+          final generated = activeGenerator.generate(
+            form: form,
+            topic: resolvedTopic,
+            level: clampedTarget,
+          );
+          if (!usedIds.contains(generated.id)) {
+            return generated;
+          }
+        }
+      }
+    }
 
     final candidates = bank.where((q) {
       if (q.form != form) return false;
@@ -172,7 +203,9 @@ class ChallengeEngine {
 
     for (var distance = 0; distance <= 2; distance++) {
       final atDistance = candidates
-          .where((q) => (q.difficulty.clamp(1, 3) - clampedTarget).abs() == distance)
+          .where(
+            (q) => (q.difficulty.clamp(1, 3) - clampedTarget).abs() == distance,
+          )
           .toList();
       if (atDistance.isNotEmpty) {
         return atDistance[rng.nextInt(atDistance.length)];
@@ -180,6 +213,24 @@ class ChallengeEngine {
     }
 
     return candidates[rng.nextInt(candidates.length)];
+  }
+
+  static ChallengeTopic? _inferTopicFromBank({
+    required SchoolForm form,
+    required Set<String> usedIds,
+    required List<ChallengeQuestion> bank,
+    required Random rng,
+  }) {
+    final unusedFormQuestions = bank
+        .where((q) => q.form == form && !usedIds.contains(q.id))
+        .toList();
+    if (unusedFormQuestions.isNotEmpty) {
+      return unusedFormQuestions[rng.nextInt(unusedFormQuestions.length)].topic;
+    }
+    if (ChallengeTopic.values.isNotEmpty) {
+      return ChallengeTopic.values[rng.nextInt(ChallengeTopic.values.length)];
+    }
+    return null;
   }
 
   static List<ChallengeQuestion> _buildTopicChallengeQuestions(
@@ -200,7 +251,6 @@ class ChallengeEngine {
       }
     }
 
-    // If the unique pool was smaller than requested count, recycle sorted pool.
     if (selected.length < count) {
       final recycle = List<ChallengeQuestion>.from(pool)..shuffle(rng);
       recycle.sort((a, b) => a.difficulty.compareTo(b.difficulty));
@@ -211,8 +261,6 @@ class ChallengeEngine {
       }
     }
 
-    // Group by difficulty ascending so any fallback picks remain non-decreasing
-    // while preserving the randomized order within each difficulty tier.
     final grouped = <int, List<ChallengeQuestion>>{
       1: [],
       2: [],
@@ -259,7 +307,6 @@ class ChallengeEngine {
         break;
       }
 
-      // Pick among topics with the fewest selections so far.
       availableTopics.sort(
         (a, b) => topicPickCounts[a]!.compareTo(topicPickCounts[b]!),
       );
@@ -274,7 +321,6 @@ class ChallengeEngine {
           .where((d) => buckets[d]!.isNotEmpty)
           .toList();
 
-      // Balance difficulties per topic first, then globally across the session.
       availableDiffs.sort((a, b) {
         final topicCmp =
             topicDiffCounts[chosenTopic]![a]!.compareTo(
@@ -321,7 +367,6 @@ class ChallengeEngine {
     final usedIds = <String>{};
     final selected = <ChallengeQuestion>[];
 
-    // Target warm-up curve starting at Level 1.
     final targetSequence = [1, 1, 2, 2, 3];
     final topics = ChallengeTopic.values.toList()..shuffle(rng);
 
@@ -340,6 +385,7 @@ class ChallengeEngine {
           bank: pool,
           topic: preferredTopic,
           random: rng,
+          useGenerator: false,
         );
         if (picked != null && picked.difficulty == targetDiff) {
           break;
@@ -352,6 +398,7 @@ class ChallengeEngine {
         usedIds: usedIds,
         bank: pool,
         random: rng,
+        useGenerator: false,
       );
 
       if (picked != null) {
