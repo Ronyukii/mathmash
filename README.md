@@ -200,7 +200,6 @@ mathmash/
 │   └── main.dart                         # App entry point & optional Supabase init
 ├── test/                                 # 10 unit & widget test files
 ├── docs/                                 # Detailed technical documentation
-├── REPORT_CONTENT.md                     # CDCS253 6A project report content guide
 ├── supabase.env.example.json             # Template for local --dart-define-from-file config
 ├── analysis_options.yaml                 # flutter_lints configuration
 └── pubspec.yaml                          # Dependencies & SDK constraints
@@ -211,7 +210,6 @@ mathmash/
 - [Architecture](docs/architecture.md) — App bootstrap, routing, models, scoped local storage, Supabase `user_progress` schema, and `SyncCoordinator` flow.
 - [Features](docs/features.md) — Screen-by-screen walkthrough of auth, learning flows, challenge engine, adaptive learning, progress analytics, and profile gamification.
 - [Testing and Contributing](docs/testing-and-contributing.md) — Overview of all 10 test suites, verification commands, Supabase setup, and contribution guidelines.
-- [REPORT_CONTENT.md](REPORT_CONTENT.md) — Copy-and-paste project report content for CDCS253 6A.
 
 ## Development Workflow
 
