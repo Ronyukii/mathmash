@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/challenge_models.dart';
+import 'storage_scope.dart';
+import 'sync/sync_coordinator.dart';
 
 class ChallengeSessionStore extends ChangeNotifier {
   ChallengeSessionStore({bool autoLoad = false}) {
@@ -18,6 +20,8 @@ class ChallengeSessionStore extends ChangeNotifier {
       ChallengeSessionStore(autoLoad: true);
 
   static const String storageKey = 'mathmash_challenge_sessions_v1';
+
+  String get _activeStorageKey => StorageScope.key(storageKey);
 
   final List<ChallengeResult> _history = <ChallengeResult>[];
   final Map<ChallengeMode, ChallengeModeStats> _byMode =
@@ -61,6 +65,46 @@ class ChallengeSessionStore extends ChangeNotifier {
   String _formTopicKey(SchoolForm form, ChallengeTopic topic) =>
       '${form.name}::${topic.name}';
 
+  void _clearInMemory() {
+    _history.clear();
+    _byMode.clear();
+    _byModeAndForm.clear();
+    _byFormAndTopic.clear();
+    _totalSessionsCompleted = 0;
+    _bestOverallStreak = 0;
+  }
+
+  void _hydrateFromMap(Map<String, dynamic> data) {
+    _clearInMemory();
+
+    final rawHistory = data['history'];
+    if (rawHistory is List) {
+      for (final entry in rawHistory) {
+        if (entry is Map) {
+          final parsed = _tryParseResult(Map<String, dynamic>.from(entry));
+          if (parsed != null) {
+            _history.add(parsed);
+          }
+        }
+      }
+    }
+
+    _totalSessionsCompleted = math.max(
+      (data['totalSessionsCompleted'] as num?)?.toInt() ?? 0,
+      _history.length,
+    );
+    _bestOverallStreak = (data['bestOverallStreak'] as num?)?.toInt() ?? 0;
+
+    if (_history.isNotEmpty) {
+      for (final result in _history) {
+        _applyResultToMaps(result);
+        _bestOverallStreak = math.max(_bestOverallStreak, result.bestStreak);
+      }
+    } else {
+      _hydrateMapsFromSaved(data);
+    }
+  }
+
   Future<void> load() async {
     final epochAtStart = _mutationEpoch;
     try {
@@ -70,7 +114,11 @@ class ChallengeSessionStore extends ChangeNotifier {
         return;
       }
 
-      final rawJson = prefs.getString(storageKey);
+      String? rawJson = prefs.getString(_activeStorageKey);
+      if ((rawJson == null || rawJson.trim().isEmpty) && StorageScope.isGuest) {
+        rawJson = prefs.getString(storageKey);
+      }
+
       if (rawJson == null || rawJson.trim().isEmpty) {
         _isLoaded = true;
         return;
@@ -82,46 +130,52 @@ class ChallengeSessionStore extends ChangeNotifier {
         return;
       }
 
-      final data = Map<String, dynamic>.from(decoded);
-      _history.clear();
-      _byMode.clear();
-      _byModeAndForm.clear();
-      _byFormAndTopic.clear();
-
-      final rawHistory = data['history'];
-      if (rawHistory is List) {
-        for (final entry in rawHistory) {
-          if (entry is Map) {
-            final parsed = _tryParseResult(Map<String, dynamic>.from(entry));
-            if (parsed != null) {
-              _history.add(parsed);
-            }
-          }
-        }
-      }
-
-      _totalSessionsCompleted = math.max(
-        (data['totalSessionsCompleted'] as num?)?.toInt() ?? 0,
-        _history.length,
-      );
-      _bestOverallStreak =
-          (data['bestOverallStreak'] as num?)?.toInt() ?? 0;
-
-      if (_history.isNotEmpty) {
-        for (final result in _history) {
-          _applyResultToMaps(result);
-          _bestOverallStreak = math.max(_bestOverallStreak, result.bestStreak);
-        }
-      } else {
-        _hydrateMapsFromSaved(data);
-      }
-
+      _hydrateFromMap(Map<String, dynamic>.from(decoded));
       _isLoaded = true;
       notifyListeners();
     } catch (_) {
       _isLoaded = true;
       notifyListeners();
     }
+  }
+
+  Future<void> reloadForActiveScope() async {
+    _mutationEpoch++;
+    _clearInMemory();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      String? rawJson = prefs.getString(_activeStorageKey);
+      if ((rawJson == null || rawJson.trim().isEmpty) && StorageScope.isGuest) {
+        rawJson = prefs.getString(storageKey);
+      }
+      if (rawJson != null && rawJson.trim().isNotEmpty) {
+        final decoded = jsonDecode(rawJson);
+        if (decoded is Map) {
+          _hydrateFromMap(Map<String, dynamic>.from(decoded));
+        }
+      }
+    } catch (_) {
+      // Keep clean empty in-memory state if storage is unavailable.
+    } finally {
+      _isLoaded = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> applySnapshotForCurrentScope(Map<String, dynamic>? data) async {
+    _mutationEpoch++;
+    if (data != null && data.isNotEmpty) {
+      _hydrateFromMap(data);
+    } else {
+      _clearInMemory();
+    }
+    _isLoaded = true;
+    notifyListeners();
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_activeStorageKey, jsonEncode(exportSnapshotJson()));
+    } catch (_) {}
   }
 
   void _hydrateMapsFromSaved(Map<String, dynamic> data) {
@@ -218,12 +272,7 @@ class ChallengeSessionStore extends ChangeNotifier {
 
   void reset() {
     _mutationEpoch++;
-    _history.clear();
-    _byMode.clear();
-    _byModeAndForm.clear();
-    _byFormAndTopic.clear();
-    _totalSessionsCompleted = 0;
-    _bestOverallStreak = 0;
+    _clearInMemory();
     _isLoaded = true;
 
     notifyListeners();
@@ -233,32 +282,48 @@ class ChallengeSessionStore extends ChangeNotifier {
   Future<void> _clearPersisted() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(storageKey);
+      await prefs.remove(_activeStorageKey);
+      if (StorageScope.isGuest) {
+        await prefs.remove(storageKey);
+      }
     } catch (_) {}
+
+    if (identical(this, ChallengeSessionStore.instance) &&
+        !StorageScope.isGuest) {
+      unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
+    }
+  }
+
+  Map<String, dynamic> exportSnapshotJson() {
+    return <String, dynamic>{
+      'totalSessionsCompleted': _totalSessionsCompleted,
+      'bestOverallStreak': _bestOverallStreak,
+      'history': _history.map(_resultToJson).toList(),
+      'byMode': <String, dynamic>{
+        for (final entry in _byMode.entries)
+          entry.key.name: _statsToJson(entry.value),
+      },
+      'byModeAndForm': <String, dynamic>{
+        for (final entry in _byModeAndForm.entries)
+          entry.key: _statsToJson(entry.value),
+      },
+      'byFormAndTopic': <String, dynamic>{
+        for (final entry in _byFormAndTopic.entries)
+          entry.key: _statsToJson(entry.value),
+      },
+    };
   }
 
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final payload = <String, dynamic>{
-        'totalSessionsCompleted': _totalSessionsCompleted,
-        'bestOverallStreak': _bestOverallStreak,
-        'history': _history.map(_resultToJson).toList(),
-        'byMode': <String, dynamic>{
-          for (final entry in _byMode.entries)
-            entry.key.name: _statsToJson(entry.value),
-        },
-        'byModeAndForm': <String, dynamic>{
-          for (final entry in _byModeAndForm.entries)
-            entry.key: _statsToJson(entry.value),
-        },
-        'byFormAndTopic': <String, dynamic>{
-          for (final entry in _byFormAndTopic.entries)
-            entry.key: _statsToJson(entry.value),
-        },
-      };
-      await prefs.setString(storageKey, jsonEncode(payload));
+      await prefs.setString(_activeStorageKey, jsonEncode(exportSnapshotJson()));
     } catch (_) {}
+
+    if (identical(this, ChallengeSessionStore.instance) &&
+        !StorageScope.isGuest) {
+      unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
+    }
   }
 
   Map<String, dynamic> _resultToJson(ChallengeResult r) {

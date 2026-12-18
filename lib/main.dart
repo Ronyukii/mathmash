@@ -11,10 +11,10 @@ Future<void> main() async {
     try {
       await Supabase.initialize(
         url: BackendConfig.supabaseUrl,
-        publishableKey: BackendConfig.supabaseAnonKey,
+        publishableKey: BackendConfig.supabasePublishableKey,
       );
     } catch (_) {
-      // Fall back safely to Guest / offline SharedPreferences mode if init fails.
+      // Fall back safely to Guest / offline local mode if cloud init fails.
     }
   }
 

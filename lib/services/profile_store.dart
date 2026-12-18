@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -8,9 +9,13 @@ import '../models/user_profile.dart';
 import 'adaptive_learning_service.dart';
 import 'challenge_session_store.dart';
 import 'progress_service.dart';
+import 'storage_scope.dart';
+import 'sync/sync_coordinator.dart';
 
 class ProfileStore extends ChangeNotifier {
   static const String storageKey = 'mathmash_user_profile_v1';
+
+  static String get _activeStorageKey => StorageScope.key(storageKey);
 
   static final ProfileStore instance = ProfileStore();
 
@@ -24,9 +29,13 @@ class ProfileStore extends ChangeNotifier {
   bool get isLoaded => _isLoaded;
 
   Future<void> load() async {
+    _profile = const UserProfile();
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString(storageKey);
+      String? saved = prefs.getString(_activeStorageKey);
+      if ((saved == null || saved.isEmpty) && StorageScope.isGuest) {
+        saved = prefs.getString(storageKey);
+      }
       if (saved != null && saved.isNotEmpty) {
         final decoded = jsonDecode(saved);
         if (decoded is Map) {
@@ -40,6 +49,18 @@ class ProfileStore extends ChangeNotifier {
     } finally {
       _isLoaded = true;
       notifyListeners();
+    }
+  }
+
+  Future<void> applyProfileForCurrentScope(UserProfile profile) async {
+    _profile = profile;
+    _isLoaded = true;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_activeStorageKey, jsonEncode(_profile.toJson()));
+    } catch (_) {
+      // Keep in-memory state if persistence fails.
     }
   }
 
@@ -59,9 +80,8 @@ class ProfileStore extends ChangeNotifier {
         ? AvatarPreset.byId(avatarId).id
         : _profile.avatarId;
 
-    final nextDailyGoal = dailyGoal != null
-        ? dailyGoal.clamp(5, 50)
-        : _profile.dailyGoal;
+    final nextDailyGoal =
+        dailyGoal != null ? dailyGoal.clamp(5, 50) : _profile.dailyGoal;
 
     _profile = _profile.copyWith(
       displayName: nextName,
@@ -102,9 +122,16 @@ class ProfileStore extends ChangeNotifier {
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(storageKey);
+      await prefs.remove(_activeStorageKey);
+      if (StorageScope.isGuest) {
+        await prefs.remove(storageKey);
+      }
     } catch (_) {
       // Ignore storage errors in environments without SharedPreferences.
+    }
+
+    if (identical(this, ProfileStore.instance) && !StorageScope.isGuest) {
+      unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
     }
   }
 
@@ -128,9 +155,13 @@ class ProfileStore extends ChangeNotifier {
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(storageKey, jsonEncode(_profile.toJson()));
+      await prefs.setString(_activeStorageKey, jsonEncode(_profile.toJson()));
     } catch (_) {
       // Keep in-memory state if persistence fails.
+    }
+
+    if (identical(this, ProfileStore.instance) && !StorageScope.isGuest) {
+      unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
     }
   }
 }

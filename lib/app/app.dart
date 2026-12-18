@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/auth/sign_in_screen.dart';
@@ -24,6 +26,13 @@ class _MathMashAppState extends State<MathMashApp> {
     }
   }
 
+  String get _initialRoute {
+    if (Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
+      return AppRoutes.home;
+    }
+    return AppRoutes.welcome;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -48,7 +57,7 @@ class _MathMashAppState extends State<MathMashApp> {
               child: child,
             );
           },
-          initialRoute: AppRoutes.welcome,
+          initialRoute: _initialRoute,
           routes: {
             AppRoutes.welcome: (context) => const WelcomeScreen(),
             AppRoutes.signIn: (context) => const SignInScreen(),
