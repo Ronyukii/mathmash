@@ -1,11 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/auth/sign_in_screen.dart';
 import '../screens/auth/sign_up_screen.dart';
 import '../screens/auth/welcome_screen.dart';
 import '../screens/home/home_screen.dart';
+import '../services/auth/auth_store.dart';
 import '../services/profile_store.dart';
 import '../theme/app_theme.dart';
 import 'routes.dart';
@@ -27,7 +26,7 @@ class _MathMashAppState extends State<MathMashApp> {
   }
 
   String get _initialRoute {
-    if (Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
+    if (AuthStore.instance.isAuthenticated) {
       return AppRoutes.home;
     }
     return AppRoutes.welcome;
