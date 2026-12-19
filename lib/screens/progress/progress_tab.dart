@@ -4,9 +4,11 @@ import '../../models/adaptive_progress.dart';
 import '../../models/challenge_models.dart';
 import '../../models/exercise_progress.dart';
 import '../../services/adaptive_learning_service.dart';
+import '../../services/auth/auth_store.dart';
 import '../../services/challenge_session_store.dart';
 import '../../services/progress_service.dart';
 import '../../services/profile_store.dart';
+import '../../services/sync/sync_coordinator.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/common/math_graphics.dart';
 
@@ -73,19 +75,15 @@ class _TopicSnapshot {
   });
 
   double get combinedAccuracy {
-    int correct = adaptive.totalCorrect;
-    int total = adaptive.totalAnswered;
+    if (adaptive.totalAnswered > 0) {
+      return (adaptive.totalCorrect / adaptive.totalAnswered) * 100;
+    }
 
     if (challengeStats.hasPlayed && challengeStats.bestTotal > 0) {
-      correct += challengeStats.bestScore;
-      total += challengeStats.bestTotal;
+      return (challengeStats.bestScore / challengeStats.bestTotal) * 100;
     }
 
-    if (total <= 0 && matchingExerciseAccuracy != null) {
-      return matchingExerciseAccuracy!;
-    }
-    if (total <= 0) return 0;
-    return (correct / total) * 100;
+    return matchingExerciseAccuracy ?? 0;
   }
 
   bool get hasActivity =>
@@ -112,6 +110,7 @@ class ProgressTab extends StatefulWidget {
 
 class _ProgressTabState extends State<ProgressTab> {
   bool _isLoading = true;
+  int _loadEpoch = 0;
   Map<String, ExerciseProgress> _exercises = const <String, ExerciseProgress>{};
   Map<String, AdaptiveProgress> _adaptive = const <String, AdaptiveProgress>{};
 
@@ -126,7 +125,9 @@ class _ProgressTabState extends State<ProgressTab> {
     super.initState();
     _challengeStore.addListener(_onStoreChanged);
     _profileStore.addListener(_onStoreChanged);
-    _reloadProgress();
+    AuthStore.instance.addListener(_onStoreChanged);
+    SyncCoordinator.instance.addListener(_onStoreChanged);
+    _reloadProgress(showLoading: true);
   }
 
   @override
@@ -143,7 +144,7 @@ class _ProgressTabState extends State<ProgressTab> {
       _profileStore.addListener(_onStoreChanged);
     }
     if (oldWidget.refreshTick != widget.refreshTick) {
-      _reloadProgress();
+      _reloadProgress(showLoading: false);
     }
   }
 
@@ -151,30 +152,31 @@ class _ProgressTabState extends State<ProgressTab> {
   void dispose() {
     _challengeStore.removeListener(_onStoreChanged);
     _profileStore.removeListener(_onStoreChanged);
+    AuthStore.instance.removeListener(_onStoreChanged);
+    SyncCoordinator.instance.removeListener(_onStoreChanged);
     super.dispose();
   }
 
   void _onStoreChanged() {
-    if (mounted) {
-      setState(() {});
-    }
+    _reloadProgress(showLoading: false);
   }
 
-  Future<void> _reloadProgress() async {
-    if (mounted) {
+  Future<void> _reloadProgress({bool showLoading = false}) async {
+    final epoch = ++_loadEpoch;
+    if (showLoading && mounted) {
       setState(() => _isLoading = true);
     }
     try {
       final exercises = await ProgressService.getAllProgress();
       final adaptive = await AdaptiveLearningService.getAllProgress();
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
       setState(() {
         _exercises = exercises;
         _adaptive = adaptive;
         _isLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
       setState(() => _isLoading = false);
     }
   }
@@ -203,7 +205,9 @@ class _ProgressTabState extends State<ProgressTab> {
           .where(
             (e) =>
                 e.key.toLowerCase().contains(meta.id) ||
-                e.key.toLowerCase().contains(meta.enumTopic.name.toLowerCase()),
+                e.key.toLowerCase().contains(meta.enumTopic.name.toLowerCase()) ||
+                (meta.id == 'meet_algebra' &&
+                    e.key.toLowerCase() == 'algebra_basics'),
           )
           .map((e) => e.value)
           .toList();
@@ -343,7 +347,7 @@ class _ProgressTabState extends State<ProgressTab> {
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
-                childAspectRatio: 1.38,
+                childAspectRatio: 1.22,
                 children: [
                   _StatTile(
                     label: 'Exercise Sets',
@@ -682,7 +686,8 @@ class _TopicProgressCard extends StatelessWidget {
                     : (level == 2
                         ? AppColors.softTintCoral
                         : AppColors.softTintLavender),
-                foregroundColor: levelColor,
+                foregroundColor:
+                    level >= 3 ? const Color(0xFF1A7A49) : levelColor,
                 fontSize: 11,
               ),
             ],

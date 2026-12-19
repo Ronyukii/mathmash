@@ -61,6 +61,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
   int _effectTick = 0;
   bool _lastAnswerCorrect = false;
   int _wrongShakeTick = 0;
+  Future<void>? _pendingRecordFuture;
 
   ExerciseQuestion get question => widget.questions[currentQuestion];
 
@@ -108,6 +109,15 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
       }
     });
 
+    final recordFuture = _persistAdaptiveAnswer(isCorrect);
+    _pendingRecordFuture = recordFuture;
+    await recordFuture;
+    if (identical(_pendingRecordFuture, recordFuture)) {
+      _pendingRecordFuture = null;
+    }
+  }
+
+  Future<void> _persistAdaptiveAnswer(bool isCorrect) async {
     try {
       final updatedProgress = await AdaptiveLearningService.recordAnswer(
         topicId: widget.topicId,
@@ -146,6 +156,11 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
       setState(() {
         isSaving = true;
       });
+
+      final pending = _pendingRecordFuture;
+      if (pending != null) {
+        await pending;
+      }
 
       try {
         await ProgressService.saveExerciseResult(
@@ -230,6 +245,56 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
   }
 
   Widget buildExercise() {
+    if (widget.questions.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.menu_book_rounded,
+                  size: 48,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'No questions available',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.dark,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Please check back later or try another topic.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.mutedText),
+                ),
+                const SizedBox(height: 18),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.white,
+                  ),
+                  child: const Text('Back to Learning'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final progress = (currentQuestion + 1) / widget.questions.length;
     final isCorrectSelected = selectedAnswer == question.correctAnswer;
 

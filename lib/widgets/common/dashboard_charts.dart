@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
@@ -41,11 +42,7 @@ class DashboardArcGaugeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topicPercent =
-        totalTopics > 0 ? ((activeTopics / totalTopics) * 100).round() : 0;
-    final gaugeValue = accuracyPercent > 0
-        ? (accuracyPercent / 100).clamp(0.0, 1.0)
-        : (topicPercent / 100).clamp(0.0, 1.0);
+    final gaugeValue = (accuracyPercent / 100).clamp(0.0, 1.0);
 
     return MathLightCard(
       borderRadius: 24,
@@ -730,5 +727,5 @@ class _SegmentedDonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SegmentedDonutPainter oldDelegate) =>
-      oldDelegate.weights != weights;
+      !listEquals(oldDelegate.weights, weights);
 }

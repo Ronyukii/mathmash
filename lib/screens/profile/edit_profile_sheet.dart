@@ -61,14 +61,22 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     if (_saving) return;
     setState(() => _saving = true);
 
-    await widget.store.updateProfile(
-      displayName: _nameController.text,
-      avatarId: _selectedAvatarId,
-      schoolForm: _selectedForm,
-      dailyGoal: _selectedDailyGoal,
-    );
+    var saved = false;
+    try {
+      await widget.store.updateProfile(
+        displayName: _nameController.text,
+        avatarId: _selectedAvatarId,
+        schoolForm: _selectedForm,
+        dailyGoal: _selectedDailyGoal,
+      );
+      saved = true;
+    } finally {
+      if (mounted && !saved) {
+        setState(() => _saving = false);
+      }
+    }
 
-    if (!mounted) return;
+    if (!mounted || !saved) return;
     Navigator.pop(context, true);
   }
 

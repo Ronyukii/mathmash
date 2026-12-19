@@ -20,6 +20,8 @@ class _MathMashAppState extends State<MathMashApp> {
   @override
   void initState() {
     super.initState();
+    // Initialize AuthStore first so StorageScope matches any restored session.
+    AuthStore.instance;
     if (!ProfileStore.instance.isLoaded) {
       ProfileStore.instance.load();
     }

@@ -136,9 +136,12 @@ class _AlgebraIntroScreenState
   }
 
   Widget _buildProgress() {
+    final totalSteps = 4 + questions.length;
     final progress = completed
         ? 1.0
-        : section / 4;
+        : section < 4
+            ? (section + 1) / totalSteps
+            : (4 + questionIndex) / totalSteps;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),

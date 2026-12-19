@@ -89,9 +89,7 @@ class _QuizAnswerOptionTileState extends State<QuizAnswerOptionTile>
   void didUpdateWidget(covariant QuizAnswerOptionTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.answered && widget.answered) {
-      if (widget.isSelected && !widget.isCorrect) {
-        _controller.forward(from: 0);
-      } else if (widget.isSelected && widget.isCorrect) {
+      if (widget.isSelected) {
         _controller.forward(from: 0);
       }
     } else if (oldWidget.answered && !widget.answered) {

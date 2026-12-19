@@ -141,7 +141,11 @@ class AdaptiveQuestionGenerator {
     }
 
     final answer = (a * xVal) + (b * yVal);
-    final bTerm = b >= 0 ? '+ ${b}y' : '- ${b.abs()}y';
+    final bTerm = b == 1
+        ? '+ y'
+        : b == -1
+            ? '- y'
+            : (b >= 0 ? '+ ${b}y' : '- ${b.abs()}y');
 
     // Common mistakes: swapping x & y, or adding instead of multiplying
     final distractors = <int>{
@@ -190,15 +194,23 @@ class AdaptiveQuestionGenerator {
     }
 
     final sumCoeff = a + b;
-    final bStr = b >= 0 ? '+ ${b}x' : '- ${b.abs()}x';
+    final aStr = a == 1 ? 'x' : '${a}x';
+    final bStr = b == 1
+        ? '+ x'
+        : b == -1
+            ? '- x'
+            : (b >= 0 ? '+ ${b}x' : '- ${b.abs()}x');
     final cStr = c >= 0 ? '+ $c' : '- ${c.abs()}';
 
     String formatExpr(int xCoeff, int constant) {
+      if (xCoeff == 0 && constant == 0) return '0';
+      if (xCoeff == 0) return '$constant';
       final xPart = xCoeff == 1
           ? 'x'
           : xCoeff == -1
               ? '-x'
               : '${xCoeff}x';
+      if (constant == 0) return xPart;
       final cPart = constant >= 0 ? '+ $constant' : '- ${constant.abs()}';
       return '$xPart $cPart';
     }
@@ -207,7 +219,7 @@ class AdaptiveQuestionGenerator {
     final candidateOptions = <String>{
       correctStr,
       formatExpr(a - b, c),
-      formatExpr(sumCoeff + c, 0).replaceAll(' + 0', ''),
+      formatExpr(sumCoeff + c, 0),
       formatExpr(sumCoeff, -c),
       formatExpr(a * b, c),
     }.toList();
@@ -224,10 +236,10 @@ class AdaptiveQuestionGenerator {
       form: form,
       topic: ChallengeTopic.simplifyingExpressions,
       difficulty: level,
-      prompt: 'Simplify: ${a}x $bStr $cStr',
+      prompt: 'Simplify: $aStr $bStr $cStr',
       options: options,
       correctIndex: correctIndex,
-      hint: 'Combine the like x-terms (${a}x $bStr) and keep the constant $cStr separate.',
+      hint: 'Combine the like x-terms ($aStr $bStr) and keep the constant $cStr separate.',
       explanation:
           'Combine like terms: ($a ${b >= 0 ? '+ $b' : '- ${b.abs()}'})x $cStr = $correctStr.',
     );

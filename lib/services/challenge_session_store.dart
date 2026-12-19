@@ -96,7 +96,8 @@ class ChallengeSessionStore extends ChangeNotifier {
     _bestOverallStreak = (data['bestOverallStreak'] as num?)?.toInt() ?? 0;
 
     if (_history.isNotEmpty) {
-      for (final result in _history) {
+      // Iterate oldest -> newest so _mergeStats preserves the newest lastPlayed.
+      for (final result in _history.reversed) {
         _applyResultToMaps(result);
         _bestOverallStreak = math.max(_bestOverallStreak, result.bestStreak);
       }
@@ -271,15 +272,19 @@ class ChallengeSessionStore extends ChangeNotifier {
   }
 
   void reset() {
+    unawaited(resetAsync());
+  }
+
+  Future<void> resetAsync({bool syncToCloud = true}) async {
     _mutationEpoch++;
     _clearInMemory();
     _isLoaded = true;
 
     notifyListeners();
-    unawaited(_clearPersisted());
+    await _clearPersisted(syncToCloud: syncToCloud);
   }
 
-  Future<void> _clearPersisted() async {
+  Future<void> _clearPersisted({bool syncToCloud = true}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_activeStorageKey);
@@ -288,7 +293,8 @@ class ChallengeSessionStore extends ChangeNotifier {
       }
     } catch (_) {}
 
-    if (identical(this, ChallengeSessionStore.instance) &&
+    if (syncToCloud &&
+        identical(this, ChallengeSessionStore.instance) &&
         !StorageScope.isGuest) {
       unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
     }

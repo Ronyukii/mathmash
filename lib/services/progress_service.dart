@@ -128,12 +128,12 @@ class ProgressService {
   }
 
   // Remove all saved exercise progress for the active scope.
-  static Future<void> clearProgress() async {
+  static Future<void> clearProgress({bool syncToCloud = true}) async {
     final preferences = await SharedPreferences.getInstance();
     await preferences.remove(_activeStorageKey);
     if (StorageScope.isGuest) {
       await preferences.remove(_storageKey);
-    } else {
+    } else if (syncToCloud) {
       unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
     }
   }
