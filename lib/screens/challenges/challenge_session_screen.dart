@@ -237,7 +237,9 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       _secondsRemaining = widget.config.secondsPerQuestion;
     }
     if (_secondsRemaining <= 0) {
-      _handleTimeout();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleTimeout();
+      });
       return;
     }
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -259,12 +261,9 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
   void _toggleTimer() {
     setState(() {
       _timerEnabled = !_timerEnabled;
-      if (_timerEnabled) {
-        _secondsRemaining = widget.config.secondsPerQuestion;
-      }
     });
     if (_timerEnabled) {
-      _startCountdownIfNeeded();
+      _startCountdownIfNeeded(resetSeconds: false);
     } else {
       _cancelCountdownTimer();
     }
@@ -399,6 +398,7 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
             _usedHintThisQuestion = false;
             _bannerMessage = null;
             _bannerIsPositive = true;
+            _secondsRemaining = widget.config.secondsPerQuestion;
           });
           _startCountdownIfNeeded();
           return;
@@ -426,6 +426,7 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
         _usedHintThisQuestion = false;
         _bannerMessage = tierBanner;
         _bannerIsPositive = true;
+        _secondsRemaining = widget.config.secondsPerQuestion;
       });
       _startCountdownIfNeeded();
     } else {
@@ -470,6 +471,7 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
 
     final wasTimerRunning = _countdownTimer != null;
     _cancelCountdownTimer();
+    _sessionStopwatch.stop();
 
     final shouldLeave = await showDialog<bool>(
       context: context,
@@ -512,8 +514,11 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
     if (!mounted) return;
     if (shouldLeave == true) {
       Navigator.pop(context);
-    } else if (wasTimerRunning && _timerEnabled && !_answered && !_completed) {
-      _startCountdownIfNeeded(resetSeconds: false);
+    } else {
+      _sessionStopwatch.start();
+      if (wasTimerRunning && _timerEnabled && !_answered && !_completed) {
+        _startCountdownIfNeeded(resetSeconds: false);
+      }
     }
   }
 

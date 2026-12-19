@@ -56,6 +56,11 @@ class SyncCoordinator extends ChangeNotifier {
   DateTime? _lastSyncedAt;
   String? _activeEmail;
 
+  Future<bool>? _activeSyncFuture;
+  bool _pendingResync = false;
+  bool _pendingIncludeLocalGuest = false;
+  String? _pendingEmail;
+
   bool get isSyncing => _isSyncing;
   String? get lastError => _lastError;
   DateTime? get lastSyncedAt => _lastSyncedAt;
@@ -254,11 +259,71 @@ class SyncCoordinator extends ChangeNotifier {
   Future<bool> syncCurrentUserProgress({
     String? email,
     bool includeLocalGuestData = false,
-  }) async {
-    if (StorageScope.isGuest) return false;
+  }) {
+    if (StorageScope.isGuest) return Future<bool>.value(false);
     final userId = StorageScope.activeUserId;
-    if (userId == null || userId.isEmpty) return false;
+    if (userId == null || userId.isEmpty) return Future<bool>.value(false);
 
+    if (_activeSyncFuture != null) {
+      _pendingResync = true;
+      _pendingIncludeLocalGuest =
+          _pendingIncludeLocalGuest || includeLocalGuestData;
+      if (email != null) {
+        _pendingEmail = email;
+      }
+      return _activeSyncFuture!;
+    }
+
+    final future = _runSyncLoop(
+      initialEmail: email,
+      initialIncludeLocalGuestData: includeLocalGuestData,
+    );
+    _activeSyncFuture = future;
+    return future;
+  }
+
+  Future<bool> _runSyncLoop({
+    String? initialEmail,
+    required bool initialIncludeLocalGuestData,
+  }) async {
+    bool lastResult = false;
+    String? nextEmail = initialEmail;
+    bool nextIncludeLocalGuest = initialIncludeLocalGuestData;
+
+    try {
+      while (true) {
+        _pendingResync = false;
+        _pendingIncludeLocalGuest = false;
+        _pendingEmail = null;
+
+        if (StorageScope.isGuest) break;
+        final userId = StorageScope.activeUserId;
+        if (userId == null || userId.isEmpty) break;
+
+        lastResult = await _performSingleSync(
+          userId: userId,
+          email: nextEmail,
+          includeLocalGuestData: nextIncludeLocalGuest,
+        );
+
+        if (!_pendingResync) break;
+        nextEmail = _pendingEmail;
+        nextIncludeLocalGuest = _pendingIncludeLocalGuest;
+      }
+      return lastResult;
+    } finally {
+      _activeSyncFuture = null;
+      _pendingResync = false;
+      _pendingIncludeLocalGuest = false;
+      _pendingEmail = null;
+    }
+  }
+
+  Future<bool> _performSingleSync({
+    required String userId,
+    String? email,
+    bool includeLocalGuestData = false,
+  }) async {
     final resolvedEmail = email ?? _activeEmail;
     if (email != null) {
       _activeEmail = email;

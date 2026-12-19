@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../data/algebra_exercises.dart';
 import '../../models/adaptive_progress.dart';
 import '../../services/adaptive_learning_service.dart';
+import '../../services/auth/auth_store.dart';
+import '../../services/profile_store.dart';
 import '../../services/progress_service.dart';
+import '../../services/sync/sync_coordinator.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/common/math_graphics.dart';
 import '../exercises/exercise_screen.dart';
@@ -82,10 +85,14 @@ class _LearningMapScreenState extends State<LearningMapScreen> {
 
   Map<String, AdaptiveProgress> _adaptive = const {};
   Set<String> _completedExerciseIds = const {};
+  int _loadEpoch = 0;
 
   @override
   void initState() {
     super.initState();
+    AuthStore.instance.addListener(_onScopeChanged);
+    SyncCoordinator.instance.addListener(_onScopeChanged);
+    ProfileStore.instance.addListener(_onScopeChanged);
     _loadProgress();
   }
 
@@ -97,11 +104,24 @@ class _LearningMapScreenState extends State<LearningMapScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    AuthStore.instance.removeListener(_onScopeChanged);
+    SyncCoordinator.instance.removeListener(_onScopeChanged);
+    ProfileStore.instance.removeListener(_onScopeChanged);
+    super.dispose();
+  }
+
+  void _onScopeChanged() {
+    _loadProgress();
+  }
+
   Future<void> _loadProgress() async {
+    final epoch = ++_loadEpoch;
     try {
       final adaptive = await AdaptiveLearningService.getAllProgress();
       final exercises = await ProgressService.getAllProgress();
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
       setState(() {
         _adaptive = adaptive;
         _completedExerciseIds = exercises.keys.toSet();
@@ -111,19 +131,24 @@ class _LearningMapScreenState extends State<LearningMapScreen> {
     }
   }
 
+  String _exerciseIdForTopic(_LearningTopic topic) {
+    return topic.id == 'meet_algebra'
+        ? 'algebra_basics'
+        : '${topic.id}_exercise';
+  }
+
   bool _isTopicStarted(_LearningTopic topic) {
     final adaptive = _adaptive[topic.id];
     if (adaptive != null && adaptive.totalAnswered > 0) return true;
-    final exerciseId = topic.id == 'meet_algebra'
-        ? 'algebra_basics'
-        : '${topic.id}_exercise';
-    return _completedExerciseIds.contains(exerciseId);
+    return _completedExerciseIds.contains(_exerciseIdForTopic(topic));
   }
 
   int _starsForTopic(_LearningTopic topic) {
     final adaptive = _adaptive[topic.id];
-    if (adaptive == null || adaptive.totalAnswered == 0) {
-      return _isTopicStarted(topic) ? 1 : 0;
+    final hasCompletedExercise =
+        _completedExerciseIds.contains(_exerciseIdForTopic(topic));
+    if (adaptive == null || adaptive.totalCorrect == 0) {
+      return hasCompletedExercise ? 1 : 0;
     }
     return adaptive.difficultyLevel.clamp(1, 3);
   }
@@ -225,7 +250,9 @@ class _LearningMapScreenState extends State<LearningMapScreen> {
               stageNumber: i + 1,
               isLast: i == _topics.length - 1,
               stars: _starsForTopic(_topics[i]),
-              adaptiveLevel: _adaptive[_topics[i].id]?.difficultyLevel,
+              adaptiveLevel: (_adaptive[_topics[i].id]?.totalAnswered ?? 0) > 0
+                  ? _adaptive[_topics[i].id]!.difficultyLevel
+                  : null,
               onTap: () => _showTopicDetails(context, _topics[i], i + 1),
             ),
         ],

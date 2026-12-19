@@ -139,17 +139,22 @@ class ProfileStore extends ChangeNotifier {
     ChallengeSessionStore? challengeStore,
   }) async {
     try {
-      await ProgressService.clearProgress();
+      await ProgressService.clearProgress(syncToCloud: false);
     } catch (_) {
       // Ignore storage errors if SharedPreferences is unavailable.
     }
     try {
-      await AdaptiveLearningService.clearAll();
+      await AdaptiveLearningService.clearAll(syncToCloud: false);
     } catch (_) {
       // Ignore storage errors if SharedPreferences is unavailable.
     }
-    (challengeStore ?? ChallengeSessionStore.instance).reset();
+    await (challengeStore ?? ChallengeSessionStore.instance)
+        .resetAsync(syncToCloud: false);
     notifyListeners();
+
+    if (identical(this, ProfileStore.instance) && !StorageScope.isGuest) {
+      unawaited(SyncCoordinator.instance.syncCurrentUserProgress());
+    }
   }
 
   Future<void> _persist() async {

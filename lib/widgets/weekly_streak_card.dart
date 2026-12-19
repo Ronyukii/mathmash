@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../services/auth/auth_store.dart';
 import '../services/challenge_session_store.dart';
+import '../services/profile_store.dart';
 import '../services/progress_service.dart';
+import '../services/sync/sync_coordinator.dart';
 import '../theme/app_colors.dart';
 import 'common/math_graphics.dart';
 
@@ -54,6 +57,7 @@ class WeeklyStreakCard extends StatefulWidget {
 
 class _WeeklyStreakCardState extends State<WeeklyStreakCard> {
   Set<DateTime> _exerciseDates = const {};
+  int _loadEpoch = 0;
 
   ChallengeSessionStore get _challengeStore =>
       widget.challengeStore ?? ChallengeSessionStore.instance;
@@ -61,19 +65,37 @@ class _WeeklyStreakCardState extends State<WeeklyStreakCard> {
   @override
   void initState() {
     super.initState();
+    AuthStore.instance.addListener(_onScopeChanged);
+    SyncCoordinator.instance.addListener(_onScopeChanged);
+    ProfileStore.instance.addListener(_onScopeChanged);
     _loadExerciseDates();
   }
 
   @override
   void didUpdateWidget(covariant WeeklyStreakCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshTick != widget.refreshTick) {
+    if (oldWidget.refreshTick != widget.refreshTick ||
+        (oldWidget.activeDatesOverride != widget.activeDatesOverride &&
+            widget.activeDatesOverride == null)) {
       _loadExerciseDates();
     }
   }
 
+  @override
+  void dispose() {
+    AuthStore.instance.removeListener(_onScopeChanged);
+    SyncCoordinator.instance.removeListener(_onScopeChanged);
+    ProfileStore.instance.removeListener(_onScopeChanged);
+    super.dispose();
+  }
+
+  void _onScopeChanged() {
+    _loadExerciseDates();
+  }
+
   Future<void> _loadExerciseDates() async {
     if (widget.activeDatesOverride != null) return;
+    final epoch = ++_loadEpoch;
 
     try {
       final all = await ProgressService.getAllProgress();
@@ -81,7 +103,7 @@ class _WeeklyStreakCardState extends State<WeeklyStreakCard> {
           .where((e) => e.attempts > 0 || e.totalQuestions > 0)
           .map((e) => _dateOnly(e.lastCompleted))
           .toSet();
-      if (!mounted) return;
+      if (!mounted || epoch != _loadEpoch) return;
       setState(() => _exerciseDates = dates);
     } catch (_) {
       // Keep empty set if local storage is unavailable.

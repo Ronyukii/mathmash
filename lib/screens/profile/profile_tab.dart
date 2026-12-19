@@ -65,12 +65,15 @@ class _ProfileTabState extends State<ProfileTab> {
   SyncCoordinator get _syncCoordinator =>
       widget.syncCoordinator ?? SyncCoordinator.instance;
 
+  int _loadEpoch = 0;
+
   @override
   void initState() {
     super.initState();
     _authStore.addListener(_onStoreChanged);
     _profileStore.addListener(_onStoreChanged);
     _challengeStore.addListener(_onStoreChanged);
+    _syncCoordinator.addListener(_onStoreChanged);
     _refreshStats();
   }
 
@@ -81,6 +84,7 @@ class _ProfileTabState extends State<ProfileTab> {
     final oldProfile = oldWidget.profileStore ?? ProfileStore.instance;
     final oldChallenge =
         oldWidget.challengeStore ?? ChallengeSessionStore.instance;
+    final oldSync = oldWidget.syncCoordinator ?? SyncCoordinator.instance;
     if (oldAuth != _authStore) {
       oldAuth.removeListener(_onStoreChanged);
       _authStore.addListener(_onStoreChanged);
@@ -93,6 +97,10 @@ class _ProfileTabState extends State<ProfileTab> {
       oldChallenge.removeListener(_onStoreChanged);
       _challengeStore.addListener(_onStoreChanged);
     }
+    if (oldSync != _syncCoordinator) {
+      oldSync.removeListener(_onStoreChanged);
+      _syncCoordinator.addListener(_onStoreChanged);
+    }
     if (oldWidget.refreshTick != widget.refreshTick) {
       _refreshStats();
     }
@@ -103,6 +111,7 @@ class _ProfileTabState extends State<ProfileTab> {
     _authStore.removeListener(_onStoreChanged);
     _profileStore.removeListener(_onStoreChanged);
     _challengeStore.removeListener(_onStoreChanged);
+    _syncCoordinator.removeListener(_onStoreChanged);
     super.dispose();
   }
 
@@ -111,8 +120,9 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _refreshStats() async {
+    final epoch = ++_loadEpoch;
     final loaded = await _loadStats();
-    if (!mounted) return;
+    if (!mounted || epoch != _loadEpoch) return;
     setState(() => _stats = loaded);
   }
 
@@ -250,9 +260,13 @@ class _ProfileTabState extends State<ProfileTab> {
       ),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _authStore.isBusy) return;
 
-    await _authStore.signOut();
+    try {
+      await _authStore.signOut();
+    } catch (_) {
+      // Keep sign-out flow recoverable even if remote sign-out throws.
+    }
     if (!mounted) return;
 
     await Navigator.of(context).pushAndRemoveUntil(
@@ -390,7 +404,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 crossAxisCount: 2,
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
-                childAspectRatio: 1.55,
+                childAspectRatio: 1.38,
               ),
               itemBuilder: (context, index) {
                 final badge = badges[index];

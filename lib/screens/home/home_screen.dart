@@ -4,9 +4,11 @@ import '../../models/adaptive_progress.dart';
 import '../../models/challenge_models.dart';
 import '../../models/user_profile.dart';
 import '../../services/adaptive_learning_service.dart';
+import '../../services/auth/auth_store.dart';
 import '../../services/challenge_session_store.dart';
 import '../../services/profile_store.dart';
 import '../../services/progress_service.dart';
+import '../../services/sync/sync_coordinator.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/common/dashboard_charts.dart';
 import '../../widgets/common/math_graphics.dart';
@@ -152,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: NavigationBar(
             selectedIndex: _selectedIndex,
             onDestinationSelected: (index) {
+              if (index == _selectedIndex) return;
               setState(() {
                 _selectedIndex = index;
                 _progressRefreshTick++;
@@ -192,6 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _selectTabIndex(int index) {
+    if (index == _selectedIndex) return;
     setState(() {
       _selectedIndex = index;
       _progressRefreshTick++;
@@ -222,22 +226,44 @@ class _DashboardTabState extends State<_DashboardTab> {
   int _completedExercises = 0;
   double _averageAccuracyPercent = 0;
   Map<String, AdaptiveProgress> _adaptiveMap = const {};
+  int _loadEpoch = 0;
 
   @override
   void initState() {
     super.initState();
+    widget.profileStore.addListener(_onScopeOrProfileChanged);
+    AuthStore.instance.addListener(_onScopeOrProfileChanged);
+    SyncCoordinator.instance.addListener(_onScopeOrProfileChanged);
     _loadDashboardData();
   }
 
   @override
   void didUpdateWidget(covariant _DashboardTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.profileStore != widget.profileStore) {
+      oldWidget.profileStore.removeListener(_onScopeOrProfileChanged);
+      widget.profileStore.addListener(_onScopeOrProfileChanged);
+      _loadDashboardData();
+    }
     if (oldWidget.refreshTick != widget.refreshTick) {
       _loadDashboardData();
     }
   }
 
+  @override
+  void dispose() {
+    widget.profileStore.removeListener(_onScopeOrProfileChanged);
+    AuthStore.instance.removeListener(_onScopeOrProfileChanged);
+    SyncCoordinator.instance.removeListener(_onScopeOrProfileChanged);
+    super.dispose();
+  }
+
+  void _onScopeOrProfileChanged() {
+    _loadDashboardData();
+  }
+
   Future<void> _loadDashboardData() async {
+    final epoch = ++_loadEpoch;
     int completed = 0;
     double avgAcc = 0;
     Map<String, AdaptiveProgress> adaptive = const {};
@@ -255,7 +281,7 @@ class _DashboardTabState extends State<_DashboardTab> {
       // Keep empty adaptive map.
     }
 
-    if (!mounted) return;
+    if (!mounted || epoch != _loadEpoch) return;
     setState(() {
       _completedExercises = completed;
       _averageAccuracyPercent = avgAcc;
@@ -287,6 +313,7 @@ class _DashboardTabState extends State<_DashboardTab> {
           ('meet_algebra', 'Meet Algebra', AppColors.chartDeepPurple),
           ('algebraic_terms', 'Algebraic Terms', AppColors.chartElectricPurple),
           ('algebraic_expressions', 'Expressions', AppColors.chartSoftLilac),
+          ('simplifying_expressions', 'Simplifying', AppColors.chartGreen),
           ('linear_equations', 'Linear Equations', AppColors.chartOrange),
         ];
 
@@ -556,6 +583,12 @@ class _DashboardTabState extends State<_DashboardTab> {
                         symbol: 'π',
                         label: 'Expressions',
                         bg: AppColors.lavenderHeaderBottom,
+                        onTap: () => _selectTab(context, 1),
+                      ),
+                      _FocusTopicChip(
+                        symbol: '∑',
+                        label: 'Simplifying',
+                        bg: AppColors.chartGreen,
                         onTap: () => _selectTab(context, 1),
                       ),
                       _FocusTopicChip(

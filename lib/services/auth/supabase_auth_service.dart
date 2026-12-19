@@ -96,7 +96,7 @@ class SupabaseAuthService implements AuthService {
         data: cleanName.isNotEmpty ? {'display_name': cleanName} : null,
       );
       final mapped = _mapUser(response.user);
-      if (mapped == null) {
+      if (mapped == null || response.session == null) {
         return AuthResult.failure(
           'Account created. Please verify your email if confirmation is enabled, then sign in.',
         );
