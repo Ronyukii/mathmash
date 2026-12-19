@@ -2,12 +2,15 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/challenge_models.dart';
 import '../../services/adaptive_learning_service.dart';
 import '../../services/adaptive_question_generator.dart';
 import '../../services/challenge_engine.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/common/math_graphics.dart';
+import '../../widgets/common/quiz_feedback_effects.dart';
 import 'challenge_result_view.dart';
 
 class ChallengeSessionScreen extends StatefulWidget {
@@ -52,6 +55,10 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
 
   String? _bannerMessage;
   bool _bannerIsPositive = true;
+
+  int _effectTick = 0;
+  bool _lastAnswerCorrect = false;
+  int _wrongShakeTick = 0;
 
   late bool _timerEnabled;
   late int _secondsRemaining;
@@ -161,6 +168,8 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
     _result = null;
     _bannerMessage = null;
     _bannerIsPositive = true;
+    _effectTick = 0;
+    _wrongShakeTick = 0;
     _secondsRemaining = widget.config.secondsPerQuestion;
 
     if (widget.config.mode == ChallengeMode.quickPractice) {
@@ -282,11 +291,16 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       ),
     );
 
+    HapticFeedback.heavyImpact();
+
     setState(() {
       _secondsRemaining = 0;
       _selectedIndex = null;
       _answered = true;
       _timedOut = true;
+      _effectTick++;
+      _lastAnswerCorrect = false;
+      _wrongShakeTick++;
       _bannerMessage = _isAdaptiveMode ? update.feedback : null;
       _bannerIsPositive = !_isAdaptiveMode || !update.leveledDown;
     });
@@ -322,12 +336,22 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       ),
     );
 
+    if (isCorrect) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.heavyImpact();
+    }
+
     setState(() {
       _selectedIndex = index;
       _answered = true;
       _timedOut = false;
+      _effectTick++;
+      _lastAnswerCorrect = isCorrect;
       if (isCorrect) {
         _score++;
+      } else {
+        _wrongShakeTick++;
       }
       _bannerMessage = _isAdaptiveMode ? update.feedback : null;
       _bannerIsPositive = !_isAdaptiveMode || !update.leveledDown;
@@ -512,12 +536,28 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor:
+            _completed ? AppColors.background : AppColors.quizPurpleTop,
         appBar: AppBar(
+          backgroundColor:
+              _completed ? AppColors.primary : AppColors.quizPurpleTop,
+          foregroundColor: AppColors.white,
+          elevation: 0,
           leading: IconButton(
             tooltip: 'Back',
             onPressed: _handleBackPressed,
-            icon: const Icon(Icons.arrow_back_rounded),
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.arrow_back_rounded,
+                size: 18,
+                color: AppColors.primary,
+              ),
+            ),
           ),
           title: Row(
             mainAxisSize: MainAxisSize.min,
@@ -532,14 +572,14 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.white.withValues(alpha: 0.18),
+                  color: AppColors.white.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   widget.config.form.label,
                   style: const TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     color: AppColors.white,
                   ),
                 ),
@@ -636,73 +676,136 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
         : _questions.length;
     final progress = (_currentIndex + 1) / totalCount;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildHeaderStats(question, totalCount, progress),
-            if (_bannerMessage != null) ...[
-              const SizedBox(height: 12),
-              _buildFeedbackBanner(_bannerMessage!, _bannerIsPositive),
-            ],
-            const SizedBox(height: 16),
-            _buildQuestionCard(question),
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                onPressed: _answered ? null : _toggleHint,
-                icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
-                label: Text(_showHint ? 'Hide hint' : 'Show hint'),
+    return Stack(
+      children: [
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  AppColors.quizPurpleTop,
+                  AppColors.quizPurpleMid,
+                  AppColors.quizPurpleBottom,
+                ],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
               ),
             ),
-            if (_showHint && !_answered) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.peach.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.peach.withValues(alpha: 0.75)),
+          ),
+        ),
+        const Positioned.fill(
+          child: MathPatternOverlay(
+            color: AppColors.white,
+            opacity: 0.11,
+            showGraph: true,
+          ),
+        ),
+        SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildHeaderStats(question, totalCount, progress),
+                if (_bannerMessage != null) ...[
+                  const SizedBox(height: 12),
+                  _buildFeedbackBanner(_bannerMessage!, _bannerIsPositive),
+                ],
+                const SizedBox(height: 16),
+                QuizShakeContainer(
+                  shakeTick: _wrongShakeTick,
+                  child: _buildQuestionCard(question),
                 ),
-                child: Text(
-                  question.hint,
-                  style: const TextStyle(
-                    color: AppColors.dark,
-                    fontSize: 14,
-                    height: 1.4,
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: _answered ? null : _toggleHint,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.white,
+                      disabledForegroundColor:
+                          AppColors.white.withValues(alpha: 0.45),
+                      side: BorderSide(
+                        color: AppColors.white.withValues(alpha: 0.5),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                    icon: const Icon(Icons.lightbulb_outline_rounded, size: 18),
+                    label: Text(_showHint ? 'Hide hint' : 'Show hint'),
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            ...List.generate(question.options.length, (index) {
-              return Padding(
-                padding: EdgeInsets.only(
-                  bottom: index == question.options.length - 1 ? 0 : 10,
-                ),
-                child: _buildOptionCard(question, index),
-              );
-            }),
-            if (_answered) ...[
-              const SizedBox(height: 16),
-              _buildAnswerOutcomeCard(question),
-              const SizedBox(height: 14),
-              ElevatedButton(
-                onPressed: _nextQuestion,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.white,
-                ),
-                child: Text(_isLastQuestion ? 'View Results' : 'Next Question'),
-              ),
-            ],
-          ],
+                if (_showHint && !_answered) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.quizYellow.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      question.hint,
+                      style: const TextStyle(
+                        color: AppColors.dark,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                ...List.generate(question.options.length, (index) {
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: index == question.options.length - 1 ? 0 : 10,
+                    ),
+                    child: QuizAnswerOptionTile(
+                      index: index,
+                      label: question.options[index],
+                      answered: _answered,
+                      isSelected: index == _selectedIndex,
+                      isCorrect: index == question.correctIndex,
+                      onTap: () => _selectAnswer(index),
+                    ),
+                  );
+                }),
+                if (_answered) ...[
+                  const SizedBox(height: 16),
+                  _buildAnswerOutcomeCard(question),
+                  const SizedBox(height: 14),
+                  ElevatedButton(
+                    onPressed: _nextQuestion,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.white,
+                      foregroundColor: AppColors.primary,
+                      minimumSize: const Size(double.infinity, 54),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    child: Text(
+                      _isLastQuestion ? 'View Results' : 'Next Question',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-      ),
+        Positioned.fill(
+          child: QuizFeedbackBurstOverlay(
+            effectTick: _effectTick,
+            isCorrect: _lastAnswerCorrect,
+          ),
+        ),
+      ],
     );
   }
 
@@ -717,6 +820,8 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        QuizProgressBar(value: progress.clamp(0.0, 1.0), height: 10),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -727,8 +832,8 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
               'Question ${_currentIndex + 1} of $totalCount',
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
-                fontSize: 15,
-                color: AppColors.dark,
+                fontSize: 14.5,
+                color: AppColors.white,
               ),
             ),
             Wrap(
@@ -737,20 +842,19 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
               children: [
                 _StatPill(
                   label: 'Score: $_score',
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                  textColor: AppColors.primary,
+                  backgroundColor: AppColors.white.withValues(alpha: 0.16),
+                  textColor: AppColors.white,
                 ),
                 _StatPill(
                   icon: streak > 0
                       ? Icons.local_fire_department_rounded
                       : Icons.bolt_rounded,
-                  iconColor:
-                      streak > 0 ? const Color(0xFFCB814C) : AppColors.secondary,
+                  iconColor: AppColors.quizYellow,
                   label: 'Streak: $streak',
                   backgroundColor: streak > 0
-                      ? AppColors.peach.withValues(alpha: 0.45)
-                      : AppColors.secondary.withValues(alpha: 0.12),
-                  textColor: AppColors.dark,
+                      ? AppColors.quizYellow.withValues(alpha: 0.24)
+                      : AppColors.white.withValues(alpha: 0.16),
+                  textColor: AppColors.white,
                 ),
                 if (_timerEnabled) _buildCountdownPill(),
               ],
@@ -764,27 +868,18 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
           children: [
             _StatPill(
               label: question.topic.title,
-              backgroundColor: AppColors.white,
-              textColor: AppColors.dark,
-              borderColor: AppColors.secondary.withValues(alpha: 0.24),
+              backgroundColor: AppColors.white.withValues(alpha: 0.16),
+              textColor: AppColors.white,
+              borderColor: AppColors.white.withValues(alpha: 0.28),
             ),
             _StatPill(
               label:
                   '${difficultyLabel(question.difficulty)} • L${question.difficulty.clamp(1, 3)}',
-              backgroundColor: difficultyColor.withValues(alpha: 0.14),
-              textColor: difficultyColor,
+              backgroundColor: difficultyColor.withValues(alpha: 0.22),
+              textColor: AppColors.white,
+              borderColor: difficultyColor.withValues(alpha: 0.7),
             ),
           ],
-        ),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: LinearProgressIndicator(
-            value: progress.clamp(0.0, 1.0),
-            minHeight: 9,
-            backgroundColor: AppColors.secondary.withValues(alpha: 0.22),
-            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
-          ),
         ),
       ],
     );
@@ -793,30 +888,31 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
   Widget _buildCountdownPill() {
     final Color color;
     if (_secondsRemaining <= 5) {
-      color = AppColors.error;
+      color = AppColors.quizWrong;
     } else if (_secondsRemaining <= 10) {
-      color = AppColors.warning;
+      color = AppColors.quizYellow;
     } else {
-      color = AppColors.primary;
+      color = AppColors.quizLime;
     }
 
     return _StatPill(
       icon: Icons.timer_outlined,
       iconColor: color,
       label: _formatCountdown(_secondsRemaining),
-      backgroundColor: color.withValues(alpha: 0.13),
+      backgroundColor: AppColors.arcadeBg.withValues(alpha: 0.4),
       textColor: color,
+      borderColor: color.withValues(alpha: 0.65),
     );
   }
 
   Widget _buildFeedbackBanner(String message, bool isPositive) {
-    final color = isPositive ? AppColors.secondary : AppColors.warning;
+    final color = isPositive ? AppColors.quizLime : AppColors.quizYellow;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: AppColors.arcadeBg.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
       ),
       child: Row(
         children: [
@@ -830,9 +926,9 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
             child: Text(
               message,
               style: const TextStyle(
-                color: AppColors.dark,
+                color: AppColors.white,
                 fontSize: 13,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ),
@@ -844,102 +940,41 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
   Widget _buildQuestionCard(ChallengeQuestion question) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
       decoration: BoxDecoration(
         color: AppColors.white,
         borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Solve this challenge',
-            style: TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            question.prompt,
-            style: const TextStyle(
-              color: AppColors.dark,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              height: 1.38,
-            ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.arcadeBg.withValues(alpha: 0.25),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildOptionCard(ChallengeQuestion question, int index) {
-    final isCorrect = index == question.correctIndex;
-    final isSelected = index == _selectedIndex;
-
-    Color fillColor = AppColors.white;
-    Color borderColor = AppColors.secondary.withValues(alpha: 0.28);
-    Color badgeColor = AppColors.secondary.withValues(alpha: 0.18);
-
-    if (_answered) {
-      if (isCorrect) {
-        fillColor = AppColors.success.withValues(alpha: 0.12);
-        borderColor = AppColors.success;
-        badgeColor = AppColors.success.withValues(alpha: 0.22);
-      } else if (isSelected) {
-        fillColor = AppColors.error.withValues(alpha: 0.12);
-        borderColor = AppColors.error;
-        badgeColor = AppColors.error.withValues(alpha: 0.22);
-      }
-    }
-
-    return InkWell(
-      onTap: _answered ? null : () => _selectAnswer(index),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          color: fillColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderColor, width: 1.5),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: badgeColor,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                String.fromCharCode(65 + index),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.dark,
-                ),
-              ),
+      child: Column(
+        children: [
+          Text(
+            'Solve this challenge',
+            style: TextStyle(
+              color: AppColors.purple.withValues(alpha: 0.8),
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+              letterSpacing: 0.5,
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                question.options[index],
-                style: const TextStyle(
-                  color: AppColors.dark,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            question.prompt,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.dark,
+              fontSize: 19.5,
+              fontWeight: FontWeight.w900,
+              height: 1.35,
             ),
-            if (_answered && isCorrect)
-              const Icon(Icons.check_circle_rounded, color: AppColors.success),
-            if (_answered && isSelected && !isCorrect)
-              const Icon(Icons.cancel_rounded, color: AppColors.error),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -950,13 +985,13 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
     final String title;
 
     if (_timedOut) {
-      tintColor = AppColors.error;
+      tintColor = AppColors.quizWrong;
       title = "Time's up!";
     } else if (isCorrect) {
-      tintColor = AppColors.success;
+      tintColor = AppColors.quizCorrect;
       title = 'Correct! Well done.';
     } else {
-      tintColor = AppColors.error;
+      tintColor = AppColors.quizWrong;
       title = 'Not quite. Check the explanation below.';
     }
 
@@ -964,9 +999,9 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: tintColor.withValues(alpha: 0.12),
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: tintColor.withValues(alpha: 0.3)),
+        border: Border.all(color: tintColor, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -987,7 +1022,7 @@ class _ChallengeSessionScreenState extends State<ChallengeSessionScreen> {
                 child: Text(
                   title,
                   style: const TextStyle(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                     color: AppColors.dark,
                   ),
                 ),

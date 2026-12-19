@@ -1,20 +1,37 @@
 import 'package:flutter/material.dart';
-import '../lessons/algebra_intro_screen.dart';
-import '../exercises/exercise_screen.dart';
+
 import '../../data/algebra_exercises.dart';
+import '../../models/adaptive_progress.dart';
+import '../../services/adaptive_learning_service.dart';
+import '../../services/progress_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/common/math_graphics.dart';
+import '../exercises/exercise_screen.dart';
+import '../lessons/algebra_intro_screen.dart';
 
-class LearningMapScreen extends StatelessWidget {
-  const LearningMapScreen({super.key});
+class LearningMapScreen extends StatefulWidget {
+  const LearningMapScreen({
+    super.key,
+    this.refreshTick = 0,
+  });
 
+  final int refreshTick;
+
+  @override
+  State<LearningMapScreen> createState() => _LearningMapScreenState();
+}
+
+class _LearningMapScreenState extends State<LearningMapScreen> {
   static const List<_LearningTopic> _topics = [
     _LearningTopic(
       id: 'meet_algebra',
       title: 'Meet Algebra',
       subtitle: 'Discover variables and constants',
       difficulty: 'Beginner',
-      icon: Icons.lightbulb_outline_rounded,
-      color: Color(0xFF7D75FF),
+      symbol: 'x',
+      italicSymbol: true,
+      tint: AppColors.softTintLavender,
+      accent: AppColors.chartElectricPurple,
       lessons: 3,
     ),
     _LearningTopic(
@@ -22,8 +39,10 @@ class LearningMapScreen extends StatelessWidget {
       title: 'Algebraic Terms',
       subtitle: 'Understand coefficients and terms',
       difficulty: 'Beginner',
-      icon: Icons.functions_rounded,
-      color: Color(0xFF568FD4),
+      symbol: '2y',
+      italicSymbol: true,
+      tint: AppColors.softTintBlue,
+      accent: AppColors.chartTeal,
       lessons: 3,
     ),
     _LearningTopic(
@@ -31,8 +50,10 @@ class LearningMapScreen extends StatelessWidget {
       title: 'Algebraic Expressions',
       subtitle: 'Write and evaluate expressions',
       difficulty: 'Intermediate',
-      icon: Icons.calculate_outlined,
-      color: Color(0xFFCB814C),
+      symbol: 'x+y',
+      italicSymbol: true,
+      tint: AppColors.softTintCoral,
+      accent: AppColors.chartOrange,
       lessons: 4,
     ),
     _LearningTopic(
@@ -40,8 +61,10 @@ class LearningMapScreen extends StatelessWidget {
       title: 'Simplifying Expressions',
       subtitle: 'Combine like terms',
       difficulty: 'Intermediate',
-      icon: Icons.auto_fix_high_rounded,
-      color: Color(0xFF55B88A),
+      symbol: '∑',
+      italicSymbol: false,
+      tint: AppColors.softTintMint,
+      accent: AppColors.chartGreen,
       lessons: 4,
     ),
     _LearningTopic(
@@ -49,348 +72,571 @@ class LearningMapScreen extends StatelessWidget {
       title: 'Linear Equations',
       subtitle: 'Understand equality and equations',
       difficulty: 'Advanced',
-      icon: Icons.balance_rounded,
-      color: Color(0xFF9B70C9),
+      symbol: 'f(x)',
+      italicSymbol: true,
+      tint: AppColors.softTintYellow,
+      accent: AppColors.purple,
       lessons: 4,
     ),
   ];
 
+  Map<String, AdaptiveProgress> _adaptive = const {};
+  Set<String> _completedExerciseIds = const {};
+
   @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-      children: [
-        _buildHeader(),
-        const SizedBox(height: 22),
-        _buildProgressCard(),
-        const SizedBox(height: 26),
-        const Text(
-          'YOUR ALGEBRA JOURNEY',
-          style: TextStyle(
-            fontSize: 12,
-            letterSpacing: 1.3,
-            fontWeight: FontWeight.w900,
-            color: AppColors.primary,
-          ),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'Learn one step at a time.',
-          style: TextStyle(
-            fontSize: 13,
-            color: Colors.black54,
-          ),
-        ),
-        const SizedBox(height: 20),
-        ...List.generate(
-          _topics.length,
-          (index) => _buildTopic(
-            context,
-            _topics[index],
-            index,
-          ),
-        ),
-      ],
-    );
+  void initState() {
+    super.initState();
+    _loadProgress();
   }
 
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: const Row(
+  @override
+  void didUpdateWidget(covariant LearningMapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) {
+      _loadProgress();
+    }
+  }
+
+  Future<void> _loadProgress() async {
+    try {
+      final adaptive = await AdaptiveLearningService.getAllProgress();
+      final exercises = await ProgressService.getAllProgress();
+      if (!mounted) return;
+      setState(() {
+        _adaptive = adaptive;
+        _completedExerciseIds = exercises.keys.toSet();
+      });
+    } catch (_) {
+      // Fall back to zero progress if storage is unavailable.
+    }
+  }
+
+  bool _isTopicStarted(_LearningTopic topic) {
+    final adaptive = _adaptive[topic.id];
+    if (adaptive != null && adaptive.totalAnswered > 0) return true;
+    final exerciseId = topic.id == 'meet_algebra'
+        ? 'algebra_basics'
+        : '${topic.id}_exercise';
+    return _completedExerciseIds.contains(exerciseId);
+  }
+
+  int _starsForTopic(_LearningTopic topic) {
+    final adaptive = _adaptive[topic.id];
+    if (adaptive == null || adaptive.totalAnswered == 0) {
+      return _isTopicStarted(topic) ? 1 : 0;
+    }
+    return adaptive.difficultyLevel.clamp(1, 3);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final startedCount = _topics.where(_isTopicStarted).length;
+    final totalStars = _topics.fold<int>(0, (sum, t) => sum + _starsForTopic(t));
+
+    return ColoredBox(
+      color: AppColors.lavenderBg,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 32),
         children: [
-          Expanded(
+          MathPurpleBanner(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'LEARNING MAP',
-                  style: TextStyle(
-                    color: AppColors.blue,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.2,
-                  ),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'LEARNING MAP',
+                            style: TextStyle(
+                              color: AppColors.quizYellow,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          SizedBox(height: 6),
+                          Text(
+                            'Your journey into algebra starts here!',
+                            style: TextStyle(
+                              color: AppColors.white,
+                              fontSize: 20,
+                              height: 1.2,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    MathPillBadge(
+                      label: '$totalStars/${_topics.length * 3}',
+                      icon: Icons.star_rounded,
+                      backgroundColor: AppColors.quizYellow,
+                      foregroundColor: AppColors.dark,
+                      fontSize: 12,
+                    ),
+                  ],
                 ),
-                SizedBox(height: 10),
-                Text(
-                  'Your journey into algebra starts here!',
-                  style: TextStyle(
-                    color: AppColors.white,
-                    fontSize: 21,
-                    height: 1.25,
-                    fontWeight: FontWeight.w900,
-                  ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Quest progress',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                        color: AppColors.white,
+                      ),
+                    ),
+                    Text(
+                      '$startedCount / ${_topics.length} topics',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12.5,
+                        color: AppColors.quizLime,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                MathProgressBar(
+                  value: startedCount / _topics.length,
+                  height: 10,
+                  fillColor: AppColors.quizLime,
+                  trackColor: AppColors.white.withValues(alpha: 0.25),
                 ),
               ],
             ),
           ),
-          SizedBox(width: 12),
-          Icon(
-            Icons.route_rounded,
-            color: AppColors.peach,
-            size: 52,
+          const SizedBox(height: 22),
+          const MathSectionHeader(
+            title: 'Your Algebra Journey',
+            subtitle: 'Clear each stage to earn stars and level up.',
+            badgeText: '5 Stages',
           ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < _topics.length; i++)
+            _QuestStageRow(
+              topic: _topics[i],
+              stageNumber: i + 1,
+              isLast: i == _topics.length - 1,
+              stars: _starsForTopic(_topics[i]),
+              adaptiveLevel: _adaptive[_topics[i].id]?.difficultyLevel,
+              onTap: () => _showTopicDetails(context, _topics[i], i + 1),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildProgressCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Overall progress',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.dark,
-                ),
-              ),
-              Text(
-                '0 / 5 topics',
-                style: TextStyle(
-                  color: AppColors.secondary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 13),
-          ClipRRect(
-            borderRadius: BorderRadius.all(Radius.circular(20)),
-            child: LinearProgressIndicator(
-              value: 0,
-              minHeight: 9,
-              backgroundColor: Color(0xFFEAE8FF),
-              valueColor: AlwaysStoppedAnimation(
-                AppColors.secondary,
-              ),
-            ),
-          ),
-          SizedBox(height: 9),
-          Text(
-            'Start learning to build your progress!',
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.black54,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTopic(
+  Future<void> _showTopicDetails(
     BuildContext context,
     _LearningTopic topic,
-    int index,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => _showTopicDetails(context, topic),
-        child: Container(
-          padding: const EdgeInsets.all(17),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: topic.color.withValues(alpha: 0.25),
+    int stageNumber,
+  ) async {
+    final stars = _starsForTopic(topic);
+    final level = _adaptive[topic.id]?.difficultyLevel ?? 1;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: AppColors.cardBorder,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    MathSymbolBadge(
+                      symbol: topic.symbol,
+                      italic: topic.italicSymbol,
+                      backgroundColor: topic.tint,
+                      textColor: topic.accent,
+                      size: 56,
+                      fontSize: 19,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              MathPillBadge(
+                                label: 'STAGE 0$stageNumber',
+                                backgroundColor: AppColors.quizYellow,
+                                foregroundColor: AppColors.dark,
+                                fontSize: 10.5,
+                              ),
+                              MathPillBadge(
+                                label: topic.difficulty,
+                                backgroundColor: topic.tint,
+                                foregroundColor: topic.accent,
+                                fontSize: 10.5,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            topic.title,
+                            style: const TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.dark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  topic.subtitle,
+                  style: const TextStyle(
+                    color: AppColors.mutedText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.softTintLavender,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${topic.lessons} planned lessons • Level $level',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            color: AppColors.dark,
+                          ),
+                        ),
+                      ),
+                      _StarRow(stars: stars),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(sheetContext);
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ExerciseScreen(
+                            title: topic.id == 'meet_algebra'
+                                ? 'Algebra Basics'
+                                : topic.title,
+                            topic: topic.title,
+                            exerciseId: topic.id == 'meet_algebra'
+                                ? 'algebra_basics'
+                                : '${topic.id}_exercise',
+                            topicId: topic.id,
+                            questions: algebraBasicsQuestions,
+                          ),
+                        ),
+                      );
+                      if (mounted) {
+                        _loadProgress();
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.lavenderHeaderMid,
+                      foregroundColor: AppColors.white,
+                      minimumSize: const Size(double.infinity, 52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Explore Topic'),
+                  ),
+                ),
+                if (topic.id == 'meet_algebra') ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const AlgebraIntroScreen(),
+                          ),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(
+                          color: AppColors.lavenderHeaderMid,
+                          width: 1.6,
+                        ),
+                        minimumSize: const Size(double.infinity, 50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      icon: const Icon(Icons.menu_book_rounded),
+                      label: const Text('Start Intro Lesson'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 55,
-                height: 55,
-                decoration: BoxDecoration(
-                  color: topic.color.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(17),
+        );
+      },
+    );
+  }
+}
+
+class _QuestStageRow extends StatelessWidget {
+  const _QuestStageRow({
+    required this.topic,
+    required this.stageNumber,
+    required this.isLast,
+    required this.stars,
+    required this.adaptiveLevel,
+    required this.onTap,
+  });
+
+  final _LearningTopic topic;
+  final int stageNumber;
+  final bool isLast;
+  final int stars;
+  final int? adaptiveLevel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final completed = stars > 0;
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 40,
+            child: Column(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: completed
+                        ? AppColors.success
+                        : AppColors.lavenderHeaderMid,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.lavenderHeaderMid
+                            .withValues(alpha: 0.25),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  alignment: Alignment.center,
+                  child: completed
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 19,
+                          color: AppColors.white,
+                        )
+                      : Text(
+                          '$stageNumber',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.white,
+                          ),
+                        ),
                 ),
-                child: Icon(
-                  topic.icon,
-                  color: topic.color,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2.5,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      decoration: BoxDecoration(
+                        color: completed
+                            ? AppColors.success
+                            : AppColors.cardBorder,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
+              child: MathLightCard(
+                onTap: onTap,
+                borderRadius: 20,
+                padding: const EdgeInsets.all(14),
+                child: Row(
                   children: [
-                    Text(
-                      'TOPIC ${index + 1}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: topic.color,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1,
-                      ),
+                    MathSymbolBadge(
+                      symbol: topic.symbol,
+                      italic: topic.italicSymbol,
+                      backgroundColor: topic.tint,
+                      textColor: topic.accent,
+                      size: 46,
+                      fontSize: 15,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      topic.title,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: AppColors.dark,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      topic.subtitle,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Colors.black54,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      '${topic.difficulty} • ${topic.lessons} lessons',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'STAGE 0$stageNumber • ${topic.difficulty.toUpperCase()}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: topic.accent,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.7,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              _StarRow(stars: stars, size: 14),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            topic.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              color: AppColors.dark,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            topic.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.mutedText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              MathPillBadge(
+                                label: '${topic.lessons} lessons',
+                                backgroundColor: AppColors.softTintBlue,
+                                foregroundColor: AppColors.mutedText,
+                                fontSize: 10,
+                              ),
+                              MathPillBadge(
+                                label: adaptiveLevel != null
+                                    ? 'LVL $adaptiveLevel'
+                                    : 'PLAY',
+                                backgroundColor: adaptiveLevel != null
+                                    ? AppColors.softTintMint
+                                    : AppColors.quizYellow,
+                                foregroundColor: adaptiveLevel != null
+                                    ? const Color(0xFF1A7A49)
+                                    : AppColors.dark,
+                                fontSize: 10,
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 16,
-                color: topic.color,
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
+}
 
-  void _showTopicDetails(
-    BuildContext context,
-    _LearningTopic topic,
-  ) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(25),
-        ),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: Colors.black26,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Icon(
-                topic.icon,
-                color: topic.color,
-                size: 45,
-              ),
-              const SizedBox(height: 15),
-              Text(
-                topic.title,
-                style: const TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                topic.subtitle,
-                style: const TextStyle(
-                  color: Colors.black54,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                '${topic.lessons} planned lessons • ${topic.difficulty}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.dark,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => ExerciseScreen(
-                          title: topic.id == 'meet_algebra'
-                              ? 'Algebra Basics'
-                              : topic.title,
-                          topic: topic.title,
-                          exerciseId: topic.id == 'meet_algebra'
-                              ? 'algebra_basics'
-                              : '${topic.id}_exercise',
-                          topicId: topic.id,
-                          questions: algebraBasicsQuestions,
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Explore Topic'),
-                ),
-              ),
-              if (topic.id == 'meet_algebra') ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const AlgebraIntroScreen(),
-                        ),
-                      );
-                    },
-                    child: const Text('Start Intro Lesson'),
-                  ),
-                ),
-              ],
-            ],
+class _StarRow extends StatelessWidget {
+  const _StarRow({
+    required this.stars,
+    this.size = 16,
+  });
+
+  final int stars;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 3; i++)
+          Icon(
+            i < stars ? Icons.star_rounded : Icons.star_border_rounded,
+            size: size,
+            color: i < stars ? AppColors.warning : AppColors.cardBorder,
           ),
-        );
-      },
+      ],
     );
   }
 }
@@ -401,8 +647,10 @@ class _LearningTopic {
     required this.title,
     required this.subtitle,
     required this.difficulty,
-    required this.icon,
-    required this.color,
+    required this.symbol,
+    required this.italicSymbol,
+    required this.tint,
+    required this.accent,
     required this.lessons,
   });
 
@@ -410,7 +658,9 @@ class _LearningTopic {
   final String title;
   final String subtitle;
   final String difficulty;
-  final IconData icon;
-  final Color color;
+  final String symbol;
+  final bool italicSymbol;
+  final Color tint;
+  final Color accent;
   final int lessons;
 }

@@ -1,8 +1,8 @@
-
 import 'package:flutter/material.dart';
 
 import '../services/progress_service.dart';
 import '../theme/app_colors.dart';
+import 'common/math_graphics.dart';
 
 class ProgressSummaryCard extends StatefulWidget {
   const ProgressSummaryCard({
@@ -33,17 +33,43 @@ class _ProgressSummaryCardState extends State<ProgressSummaryCard> {
     }
   }
 
+  Future<Map<String, dynamic>> _loadSummary() async {
+    try {
+      final completed = await ProgressService.getCompletedExerciseCount();
+      final average = await ProgressService.getAverageAccuracy();
+
+      return {
+        'completed': completed,
+        'accuracy': average * 100,
+      };
+    } catch (_) {
+      return {
+        'completed': 0,
+        'accuracy': 0.0,
+      };
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Map<String, dynamic>>(
       future: _summaryFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Card(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(
-                child: CircularProgressIndicator(),
+          return Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.white.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Center(
+              child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: AppColors.primary,
+                ),
               ),
             ),
           );
@@ -57,125 +83,73 @@ class _ProgressSummaryCardState extends State<ProgressSummaryCard> {
 
         final completed = data['completed'] as int;
         final accuracy = data['accuracy'] as double;
+        final accuracyText = '${accuracy.toStringAsFixed(0)}%';
 
         return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(18),
+            color: AppColors.white.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Your Learning Progress',
-                style: TextStyle(
-                  color: AppColors.dark,
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 18),
-
               Row(
                 children: [
-                  Expanded(
-                    child: _ProgressItem(
-                      label: 'Exercises',
-                      value: '$completed',
-                      icon: Icons.assignment_turned_in,
+                  const Expanded(
+                    child: Text(
+                      'Study Meter',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.dark,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: _ProgressItem(
-                      label: 'Average accuracy',
-                      value: '${accuracy.toStringAsFixed(0)}%',
-                      icon: Icons.track_changes,
+                  MathPillBadge(
+                    label: '$completed exercises',
+                    icon: Icons.assignment_turned_in_rounded,
+                    backgroundColor: AppColors.softTintLavender,
+                    foregroundColor: AppColors.primary,
+                    fontSize: 11,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Accuracy',
+                    style: TextStyle(
+                      color: AppColors.mutedText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    accuracyText,
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                 ],
               ),
-
-              const SizedBox(height: 18),
-
-              ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: LinearProgressIndicator(
-                  value: accuracy / 100,
-                  minHeight: 9,
-                  backgroundColor:
-                      AppColors.secondary.withValues(alpha: 0.25),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    AppColors.primary,
-                  ),
-                ),
+              const SizedBox(height: 6),
+              MathProgressBar(
+                value: accuracy / 100,
+                height: 10,
+                fillColor: AppColors.chartElectricPurple,
+                trackColor: AppColors.softTintLavender,
               ),
             ],
           ),
         );
       },
-    );
-  }
-
-  Future<Map<String, dynamic>> _loadSummary() async {
-    final completed =
-        await ProgressService.getCompletedExerciseCount();
-
-    final average =
-        await ProgressService.getAverageAccuracy();
-
-    return {
-      'completed': completed,
-      'accuracy': average * 100,
-    };
-  }
-}
-
-class _ProgressItem extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-
-  const _ProgressItem({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(
-          icon,
-          color: AppColors.primary,
-          size: 25,
-        ),
-        const SizedBox(width: 10),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  color: AppColors.dark,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                label,
-                style: TextStyle(
-                  color: AppColors.dark.withValues(alpha: 0.65),
-                  fontSize: 12,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../services/progress_service.dart';
+import 'package:flutter/services.dart';
+
 import '../../services/adaptive_learning_service.dart';
+import '../../services/progress_service.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/common/math_graphics.dart';
+import '../../widgets/common/quiz_feedback_effects.dart';
 
 class ExerciseQuestion {
   final String question;
@@ -54,8 +58,11 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
   bool completed = false;
   bool isSaving = false;
 
-  ExerciseQuestion get question =>
-      widget.questions[currentQuestion];
+  int _effectTick = 0;
+  bool _lastAnswerCorrect = false;
+  int _wrongShakeTick = 0;
+
+  ExerciseQuestion get question => widget.questions[currentQuestion];
 
   @override
   void initState() {
@@ -64,39 +71,45 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
   }
 
   Future<void> loadDifficulty() async {
-    final level =
-        await AdaptiveLearningService.getDifficultyLevel(
-      widget.topicId,
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      currentDifficulty = level;
-    });
+    try {
+      final level = await AdaptiveLearningService.getDifficultyLevel(
+        widget.topicId,
+      );
+      if (!mounted) return;
+      setState(() {
+        currentDifficulty = level;
+      });
+    } catch (_) {
+      // Keep default level 1 if storage is unavailable.
+    }
   }
-  
 
   Future<void> selectAnswer(int index) async {
     if (answered) return;
 
     final isCorrect = index == question.correctAnswer;
 
-    // Update the immediate exercise feedback.
+    if (isCorrect) {
+      HapticFeedback.mediumImpact();
+    } else {
+      HapticFeedback.heavyImpact();
+    }
+
     setState(() {
       selectedAnswer = index;
       answered = true;
       attempts++;
-
+      _effectTick++;
+      _lastAnswerCorrect = isCorrect;
       if (isCorrect) {
         score++;
+      } else {
+        _wrongShakeTick++;
       }
     });
 
     try {
-      // Record the answer and calculate the new difficulty.
-      final updatedProgress =
-          await AdaptiveLearningService.recordAnswer(
+      final updatedProgress = await AdaptiveLearningService.recordAnswer(
         topicId: widget.topicId,
         isCorrect: isCorrect,
         usedHint: usedHintOnCurrentQuestion,
@@ -104,18 +117,15 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
 
       if (!mounted) return;
 
-      // Refresh the displayed difficulty level.
       setState(() {
         currentDifficulty = updatedProgress.difficultyLevel;
       });
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Unable to update learning progress.',
-          ),
+          content: Text('Unable to update learning progress.'),
         ),
       );
     }
@@ -143,7 +153,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           score: score,
           totalQuestions: widget.questions.length,
         );
-      } catch (error) {
+      } catch (_) {
         if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
@@ -173,311 +183,357 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
       usedHintOnCurrentQuestion = false;
       completed = false;
       isSaving = false;
+      _effectTick = 0;
+      _wrongShakeTick = 0;
     });
-  }
-
-  Color optionColor(int index) {
-    if (!answered) {
-      return AppColors.white;
-    }
-
-    if (index == question.correctAnswer) {
-      return AppColors.success.withValues(alpha: 0.12);
-    }
-
-    if (index == selectedAnswer) {
-      return AppColors.error.withValues(alpha: 0.12);
-    }
-
-    return AppColors.white;
-  }
-
-  Color optionBorderColor(int index) {
-    if (!answered) {
-      return AppColors.secondary.withValues(alpha: 0.3);
-    }
-
-    if (index == question.correctAnswer) {
-      return AppColors.success;
-    }
-
-    if (index == selectedAnswer) {
-      return AppColors.error;
-    }
-
-    return AppColors.secondary.withValues(alpha: 0.3);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.white,
-        title: Text(widget.title),
-        elevation: 0,
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppColors.quizPurpleTop,
+                    AppColors.quizPurpleMid,
+                    AppColors.quizPurpleBottom,
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+              ),
+            ),
+          ),
+          const Positioned.fill(
+            child: MathPatternOverlay(
+              color: AppColors.white,
+              opacity: 0.11,
+              showGraph: true,
+            ),
+          ),
+          SafeArea(
+            child: completed ? buildResultScreen() : buildExercise(),
+          ),
+          Positioned.fill(
+            child: QuizFeedbackBurstOverlay(
+              effectTick: _effectTick,
+              isCorrect: _lastAnswerCorrect,
+            ),
+          ),
+        ],
       ),
-      body: completed ? buildResultScreen() : buildExercise(),
     );
   }
 
   Widget buildExercise() {
-    final progress =
-        (currentQuestion + 1) / widget.questions.length;
+    final progress = (currentQuestion + 1) / widget.questions.length;
+    final isCorrectSelected = selectedAnswer == question.correctAnswer;
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.topic,
-              style: TextStyle(
-                color: AppColors.dark.withValues(alpha: 0.65),
-                fontSize: 14,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Question ${currentQuestion + 1} '
-                  'of ${widget.questions.length}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'Score: $score',
-                      style: TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'Level $currentDifficulty',
-                      style: TextStyle(
-                        color: AppColors.dark.withValues(alpha: 0.6),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-
-
-            const SizedBox(height: 10),
-
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 9,
-                backgroundColor:
-                    AppColors.secondary.withValues(alpha: 0.25),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  AppColors.primary,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+          child: Row(
+            children: [
+              Material(
                 color: AppColors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Solve this question',
-                    style: TextStyle(
+                borderRadius: BorderRadius.circular(11),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => Navigator.pop(context),
+                  child: const Padding(
+                    padding: EdgeInsets.all(7),
+                    child: Icon(
+                      Icons.arrow_back_rounded,
+                      size: 20,
                       color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    question.question,
-                    style: TextStyle(
-                      color: AppColors.dark,
-                      fontSize: 21,
-                      fontWeight: FontWeight.bold,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 18),
-
-            OutlinedButton.icon(
-              onPressed: answered
-                  ? null
-                  : () {
-                      setState(() {
-                        showHint = !showHint;
-                        if (showHint) {
-                          usedHintOnCurrentQuestion = true;
-                        }
-                      });
-                    },
-              icon: const Icon(Icons.lightbulb_outline),
-              label: Text(showHint ? 'Hide hint' : 'Show hint'),
-            ),
-
-            if (showHint && !answered) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.peach.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  question.hint,
-                  style: TextStyle(color: AppColors.dark),
                 ),
               ),
-            ],
-
-            const SizedBox(height: 18),
-
-            Expanded(
-              child: ListView.separated(
-                itemCount: question.options.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final isCorrect =
-                      index == question.correctAnswer;
-                  final isSelected =
-                      index == selectedAnswer;
-
-                  return InkWell(
-                    onTap: () => selectAnswer(index),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: optionColor(index),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: optionBorderColor(index),
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: AppColors.secondary
-                                  .withValues(alpha: 0.25),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              String.fromCharCode(65 + index),
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.dark,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              question.options[index],
-                              style: TextStyle(
-                                color: AppColors.dark,
-                                fontSize: 16,
-                              ),
-                            ),
-                          ),
-                          if (answered && isCorrect)
-                            const Icon(
-                              Icons.check_circle,
-                              color: Colors.green,
-                            ),
-                          if (answered && isSelected && !isCorrect)
-                            const Icon(
-                              Icons.cancel,
-                              color: Colors.red,
-                            ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            if (answered) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(
-                  color: selectedAnswer == question.correctAnswer
-                      ? AppColors.success.withValues(alpha: 0.12)
-                      : AppColors.error.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      selectedAnswer == question.correctAnswer
-                          ? 'Correct! Well done.'
-                          : 'Not quite. Try to understand why.',
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontWeight: FontWeight.bold,
+                        color: AppColors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(question.explanation),
+                    Text(
+                      widget.topic,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.white.withValues(alpha: 0.78),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: isSaving ? null : nextQuestion,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                  ),
-                  child: Text(
-                    currentQuestion == widget.questions.length - 1
-                        ? 'View Results'
-                        : 'Next Question',
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  'Score: $score',
+                  style: const TextStyle(
+                    color: AppColors.quizYellow,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12.5,
                   ),
                 ),
               ),
             ],
-          ],
+          ),
         ),
-      ),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                QuizProgressBar(value: progress, height: 10),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Question ${currentQuestion + 1} of ${widget.questions.length}',
+                      style: const TextStyle(
+                        color: AppColors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.bolt_rounded,
+                          size: 15,
+                          color: AppColors.quizYellow,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          'Level $currentDifficulty',
+                          style: const TextStyle(
+                            color: AppColors.quizYellow,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                QuizShakeContainer(
+                  shakeTick: _wrongShakeTick,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 26,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.arcadeBg.withValues(alpha: 0.25),
+                          blurRadius: 16,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          'Solve this question',
+                          style: TextStyle(
+                            color: AppColors.purple.withValues(alpha: 0.8),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          question.question,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.dark,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: answered
+                        ? null
+                        : () {
+                            setState(() {
+                              showHint = !showHint;
+                              if (showHint) {
+                                usedHintOnCurrentQuestion = true;
+                              }
+                            });
+                          },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.white,
+                      disabledForegroundColor:
+                          AppColors.white.withValues(alpha: 0.45),
+                      side: BorderSide(
+                        color: AppColors.white.withValues(alpha: 0.5),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                    icon: const Icon(Icons.lightbulb_outline_rounded, size: 17),
+                    label: Text(showHint ? 'Hide hint' : 'Show hint'),
+                  ),
+                ),
+                if (showHint && !answered) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.quizYellow.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      question.hint,
+                      style: const TextStyle(
+                        color: AppColors.dark,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                for (var index = 0; index < question.options.length; index++) ...[
+                  QuizAnswerOptionTile(
+                    index: index,
+                    label: question.options[index],
+                    answered: answered,
+                    isSelected: index == selectedAnswer,
+                    isCorrect: index == question.correctAnswer,
+                    onTap: () => selectAnswer(index),
+                  ),
+                  if (index < question.options.length - 1)
+                    const SizedBox(height: 12),
+                ],
+                if (answered) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: AppColors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isCorrectSelected
+                            ? AppColors.quizCorrect
+                            : AppColors.quizWrong,
+                        width: 2,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              isCorrectSelected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.error_rounded,
+                              color: isCorrectSelected
+                                  ? AppColors.quizCorrect
+                                  : AppColors.quizWrong,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isCorrectSelected
+                                    ? 'Correct! Well done.'
+                                    : 'Not quite. Try to understand why.',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  color: AppColors.dark,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          question.explanation,
+                          style: const TextStyle(
+                            color: AppColors.dark,
+                            fontSize: 13.5,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: isSaving ? null : nextQuestion,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.white,
+                        foregroundColor: AppColors.primary,
+                        minimumSize: const Size(double.infinity, 54),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      child: Text(
+                        currentQuestion == widget.questions.length - 1
+                            ? 'View Results'
+                            : 'Next Question',
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -492,29 +548,45 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              percentage >= 60
-                  ? Icons.emoji_events
-                  : Icons.school,
-              size: 80,
-              color: AppColors.primary,
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: AppColors.quizYellow,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.arcadeBg.withValues(alpha: 0.3),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Icon(
+                percentage >= 60 ? Icons.emoji_events_rounded : Icons.school,
+                size: 46,
+                color: AppColors.primary,
+              ),
             ),
             const SizedBox(height: 20),
-            Text(
+            const Text(
               'Exercise Completed!',
               style: TextStyle(
                 fontSize: 25,
-                fontWeight: FontWeight.bold,
-                color: AppColors.dark,
+                fontWeight: FontWeight.w900,
+                color: AppColors.white,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               'You have completed ${widget.title}.',
               textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppColors.white.withValues(alpha: 0.85),
+                fontSize: 14,
+              ),
             ),
-            const SizedBox(height: 28),
-
+            const SizedBox(height: 24),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(24),
@@ -526,50 +598,67 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
                 children: [
                   Text(
                     '$percentage%',
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: AppColors.primary,
                       fontSize: 48,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  const Text('Accuracy'),
-                  const SizedBox(height: 20),
+                  const Text(
+                    'Accuracy',
+                    style: TextStyle(
+                      color: Colors.black54,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
                   Text(
                     '$score / ${widget.questions.length} correct answers',
                     style: const TextStyle(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.dark,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text('Answers attempted: $attempts'),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Answers attempted: $attempts',
+                    style: const TextStyle(color: Colors.black54),
+                  ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 24),
-
+            const SizedBox(height: 22),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: restartExercise,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  backgroundColor: AppColors.quizYellow,
+                  foregroundColor: AppColors.arcadeBg,
+                  minimumSize: const Size(double.infinity, 54),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
                 child: const Text('Try Again'),
               ),
             ),
-
             const SizedBox(height: 10),
-
             TextButton(
               onPressed: () => Navigator.pop(context, {
                 'score': score,
                 'total': widget.questions.length,
                 'percentage': percentage,
               }),
-              child: const Text('Back to Learning'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.white),
+              child: const Text(
+                'Back to Learning',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),

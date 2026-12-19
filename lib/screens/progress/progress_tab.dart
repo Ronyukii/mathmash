@@ -8,6 +8,7 @@ import '../../services/challenge_session_store.dart';
 import '../../services/progress_service.dart';
 import '../../services/profile_store.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/common/math_graphics.dart';
 
 class _TopicMeta {
   final ChallengeTopic enumTopic;
@@ -312,119 +313,119 @@ class _ProgressTabState extends State<ProgressTab> {
     final topicsWithActivity = topics.where((t) => t.hasActivity).length;
     final suggestions = _buildRecommendations(topics);
 
-    return RefreshIndicator(
-      onRefresh: _reloadProgress,
-      color: AppColors.primary,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          _HeaderCard(
-            schoolFormLabel: schoolForm.label,
-            topicsActive: topicsWithActivity,
-            totalTopics: topics.length,
-            onRefresh: _reloadProgress,
-          ),
-          const SizedBox(height: 16),
-          if (_isLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              ),
-            )
-          else ...[
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 1.45,
-              children: [
-                _StatTile(
-                  label: 'Exercise Sets',
-                  value: '$completedExercises',
-                  subtitle: 'Completed sets',
-                  icon: Icons.assignment_turned_in_rounded,
-                  accent: AppColors.primary,
-                ),
-                _StatTile(
-                  label: 'Answer Accuracy',
-                  value: totalAnswered > 0 ? '$overallAccuracy%' : '—',
-                  subtitle: totalAnswered > 0
-                      ? '$totalCorrect / $totalAnswered adaptive Qs'
-                      : 'No answers yet',
-                  icon: Icons.pie_chart_rounded,
-                  accent: AppColors.success,
-                ),
-                _StatTile(
-                  label: 'Challenges Done',
-                  value: '${_challengeStore.totalSessionsCompleted}',
-                  subtitle: '${_challengeStore.history.length} saved runs',
-                  icon: Icons.bolt_rounded,
-                  accent: AppColors.secondary,
-                ),
-                _StatTile(
-                  label: 'Best Streak',
-                  value: '${_challengeStore.bestOverallStreak}',
-                  subtitle: 'Challenge streak',
-                  icon: Icons.local_fire_department_rounded,
-                  accent: const Color(0xFFCB814C),
-                ),
-              ],
+    return ColoredBox(
+      color: AppColors.lavenderBg,
+      child: RefreshIndicator(
+        onRefresh: _reloadProgress,
+        color: AppColors.primary,
+        backgroundColor: AppColors.white,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+          children: [
+            _HeaderCard(
+              schoolFormLabel: schoolForm.label,
+              topicsActive: topicsWithActivity,
+              totalTopics: topics.length,
+              onRefresh: _reloadProgress,
             ),
-            const SizedBox(height: 20),
-            const Text(
-              'Recommended Next Steps',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-                color: AppColors.dark,
-              ),
-            ),
-            const SizedBox(height: 10),
-            ...suggestions.map(
-              (tip) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _SuggestionCard(message: tip),
-              ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Algebra Topic Mastery (5 Topics)',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-                color: AppColors.dark,
-              ),
-            ),
-            const SizedBox(height: 10),
-            ...topics.map(
-              (snap) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _TopicProgressCard(snapshot: snap),
-              ),
-            ),
-            if (_challengeStore.history.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Recent Challenge Sessions',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.dark,
+            const SizedBox(height: 16),
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.primary),
                 ),
+              )
+            else ...[
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.38,
+                children: [
+                  _StatTile(
+                    label: 'Exercise Sets',
+                    value: '$completedExercises',
+                    subtitle: 'Completed sets',
+                    icon: Icons.assignment_turned_in_rounded,
+                    tint: AppColors.softTintLavender,
+                    accent: AppColors.chartElectricPurple,
+                  ),
+                  _StatTile(
+                    label: 'Answer Accuracy',
+                    value: totalAnswered > 0 ? '$overallAccuracy%' : '—',
+                    subtitle: totalAnswered > 0
+                        ? '$totalCorrect / $totalAnswered adaptive Qs'
+                        : 'No answers yet',
+                    icon: Icons.pie_chart_rounded,
+                    tint: AppColors.softTintMint,
+                    accent: AppColors.chartGreen,
+                  ),
+                  _StatTile(
+                    label: 'Challenges Done',
+                    value: '${_challengeStore.totalSessionsCompleted}',
+                    subtitle: '${_challengeStore.history.length} saved runs',
+                    icon: Icons.bolt_rounded,
+                    tint: AppColors.softTintYellow,
+                    accent: const Color(0xFFB27B00),
+                  ),
+                  _StatTile(
+                    label: 'Best Streak',
+                    value: '${_challengeStore.bestOverallStreak}',
+                    subtitle: 'Challenge streak',
+                    icon: Icons.local_fire_department_rounded,
+                    tint: AppColors.softTintCoral,
+                    accent: AppColors.chartOrange,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              const MathSectionHeader(
+                title: 'Recommended Next Steps',
+                badgeText: 'Coach',
+                badgeBackground: AppColors.softTintYellow,
+                badgeForeground: AppColors.dark,
               ),
               const SizedBox(height: 10),
-              ..._challengeStore.history.take(5).map(
-                    (session) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _RecentChallengeTile(result: session),
+              ...suggestions.map(
+                (tip) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _SuggestionCard(message: tip),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const MathSectionHeader(
+                title: 'Algebra Topic Mastery (5 Topics)',
+                badgeText: 'f(x)',
+              ),
+              const SizedBox(height: 10),
+              ...topics.map(
+                (snap) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _TopicProgressCard(snapshot: snap),
+                ),
+              ),
+              if (_challengeStore.history.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                const MathSectionHeader(
+                  title: 'Recent Challenge Sessions',
+                  badgeText: 'History',
+                  badgeBackground: AppColors.softTintBlue,
+                  badgeForeground: AppColors.primary,
+                ),
+                const SizedBox(height: 10),
+                ..._challengeStore.history.take(5).map(
+                      (session) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _RecentChallengeTile(result: session),
+                      ),
                     ),
-                  ),
+              ],
             ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -445,42 +446,66 @@ class _HeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Row(
+    final ratio = totalTopics > 0 ? topicsActive / totalTopics : 0.0;
+
+    return MathPurpleBanner(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your Learning Progress • $schoolFormLabel',
-                  style: const TextStyle(
-                    color: AppColors.white,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
-                  ),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'STATS & MASTERY',
+                      style: TextStyle(
+                        color: AppColors.quizYellow,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Your Learning Progress • $schoolFormLabel',
+                      style: const TextStyle(
+                        color: AppColors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '$topicsActive of $totalTopics Algebra topics active across exercises, adaptive practice, and challenges.',
-                  style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.85),
-                    fontSize: 13,
-                    height: 1.35,
-                  ),
+              ),
+              IconButton(
+                onPressed: onRefresh,
+                tooltip: 'Refresh progress',
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.white.withValues(alpha: 0.2),
+                  foregroundColor: AppColors.white,
                 ),
-              ],
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$topicsActive of $totalTopics Algebra topics active across exercises, adaptive practice, and challenges.',
+            style: TextStyle(
+              color: AppColors.white.withValues(alpha: 0.88),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              height: 1.35,
             ),
           ),
-          IconButton(
-            onPressed: onRefresh,
-            tooltip: 'Refresh progress',
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.peach),
+          const SizedBox(height: 12),
+          MathProgressBar(
+            value: ratio,
+            height: 10,
+            fillColor: AppColors.quizLime,
+            trackColor: AppColors.white.withValues(alpha: 0.25),
           ),
         ],
       ),
@@ -494,6 +519,7 @@ class _StatTile extends StatelessWidget {
     required this.value,
     required this.subtitle,
     required this.icon,
+    required this.tint,
     required this.accent,
   });
 
@@ -501,41 +527,48 @@ class _StatTile extends StatelessWidget {
   final String value;
   final String subtitle;
   final IconData icon;
+  final Color tint;
   final Color accent;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return MathLightCard(
+      borderRadius: 20,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E1F5)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(
+              Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: Colors.black54,
+                    color: AppColors.mutedText,
                   ),
                 ),
               ),
-              Icon(icon, size: 18, color: accent),
+              const SizedBox(width: 6),
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: tint,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 16, color: accent),
+              ),
             ],
           ),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w900,
@@ -547,9 +580,9 @@ class _StatTile extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: Colors.black45,
+              color: AppColors.mutedText,
             ),
           ),
         ],
@@ -565,27 +598,33 @@ class _SuggestionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return MathLightCard(
+      color: AppColors.softTintYellow,
+      borderColor: AppColors.quizYellow,
+      borderRadius: 18,
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.peach.withValues(alpha: 0.28),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.peach.withValues(alpha: 0.7)),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.lightbulb_rounded,
-            color: AppColors.primary,
-            size: 20,
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.lightbulb_rounded,
+              color: AppColors.warning,
+              size: 18,
+            ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               message,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 color: AppColors.dark,
                 height: 1.35,
@@ -611,14 +650,13 @@ class _TopicProgressCard extends StatelessWidget {
     final accuracyPct = snapshot.hasActivity
         ? snapshot.combinedAccuracy.round().clamp(0, 100)
         : 0;
+    final levelColor = level >= 3
+        ? AppColors.chartGreen
+        : (level == 2 ? AppColors.chartOrange : AppColors.chartElectricPurple);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E1F5)),
-      ),
+    return MathLightCard(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -627,84 +665,66 @@ class _TopicProgressCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   snapshot.meta.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
                     color: AppColors.dark,
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  'Lv $level • ${difficultyLabel(level)}',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                  ),
-                ),
+              const SizedBox(width: 8),
+              MathPillBadge(
+                label: 'Lv $level • ${difficultyLabel(level)}',
+                backgroundColor: level >= 3
+                    ? AppColors.softTintMint
+                    : (level == 2
+                        ? AppColors.softTintCoral
+                        : AppColors.softTintLavender),
+                foregroundColor: levelColor,
+                fontSize: 11,
               ),
             ],
           ),
           const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: snapshot.hasActivity ? levelProgress : 0,
-              minHeight: 8,
-              backgroundColor: AppColors.secondary.withValues(alpha: 0.14),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.secondary,
-              ),
-            ),
+          MathProgressBar(
+            value: snapshot.hasActivity ? levelProgress : 0,
+            height: 10,
+            fillColor: levelColor,
           ),
           const SizedBox(height: 10),
           Wrap(
-            spacing: 12,
+            spacing: 8,
             runSpacing: 6,
             children: [
-              Text(
-                snapshot.hasActivity
+              MathPillBadge(
+                label: snapshot.hasActivity
                     ? 'Accuracy: $accuracyPct%'
                     : 'Accuracy: —',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black54,
-                ),
+                backgroundColor: AppColors.softTintBlue,
+                foregroundColor: AppColors.dark,
+                fontSize: 11,
               ),
-              Text(
-                'Answered: ${adaptive.totalAnswered}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black54,
-                ),
+              MathPillBadge(
+                label: 'Answered: ${adaptive.totalAnswered}',
+                backgroundColor: AppColors.softTintBlue,
+                foregroundColor: AppColors.mutedText,
+                fontSize: 11,
               ),
-              Text(
-                'Streak: ${adaptive.correctStreak}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black54,
-                ),
+              MathPillBadge(
+                label: 'Streak: ${adaptive.correctStreak}',
+                backgroundColor: AppColors.softTintCoral,
+                foregroundColor: AppColors.chartOrange,
+                fontSize: 11,
               ),
               if (snapshot.challengeStats.hasPlayed)
-                Text(
-                  'Challenge Best: ${snapshot.challengeStats.bestScore}/${snapshot.challengeStats.bestTotal}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF2B7A57),
-                  ),
+                MathPillBadge(
+                  label:
+                      'Challenge Best: ${snapshot.challengeStats.bestScore}/${snapshot.challengeStats.bestTotal}',
+                  backgroundColor: AppColors.softTintMint,
+                  foregroundColor: const Color(0xFF1A7A49),
+                  fontSize: 11,
                 ),
             ],
           ),
@@ -722,19 +742,23 @@ class _RecentChallengeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topicText = result.config.topic?.title ?? 'All Topics';
-    return Container(
+    return MathLightCard(
+      borderRadius: 18,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E1F5)),
-      ),
       child: Row(
         children: [
-          const Icon(
-            Icons.emoji_events_rounded,
-            color: AppColors.primary,
-            size: 22,
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppColors.softTintYellow,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: const Icon(
+              Icons.emoji_events_rounded,
+              color: AppColors.warning,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -743,30 +767,35 @@ class _RecentChallengeTile extends StatelessWidget {
               children: [
                 Text(
                   '${result.config.mode.title} • ${result.config.form.label}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                     color: AppColors.dark,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '$topicText • Streak ${result.bestStreak}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.black54,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.mutedText,
                   ),
                 ),
               ],
             ),
           ),
-          Text(
-            '${result.score}/${result.totalQuestions} (${result.accuracyPercent}%)',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-              color: AppColors.primary,
-            ),
+          const SizedBox(width: 8),
+          MathPillBadge(
+            label:
+                '${result.score}/${result.totalQuestions} (${result.accuracyPercent}%)',
+            backgroundColor: AppColors.softTintMint,
+            foregroundColor: const Color(0xFF1A7A49),
+            fontSize: 11,
           ),
         ],
       ),
